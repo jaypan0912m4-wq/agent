@@ -7,6 +7,7 @@ local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage.Shared.Config)
+local Theme = require(ReplicatedStorage.Shared.Theme)
 local Combat = require(script.Parent.Combat)
 local FX = require(script.Parent.FX)
 local Input = require(script.Parent.Input)
@@ -14,11 +15,8 @@ local Movement = require(script.Parent.Movement)
 local Sounds = require(script.Parent.Sounds)
 local Weapon = require(script.Parent.Weapon)
 
-local WHITE = Color3.new(1, 1, 1)
-local PANEL = Color3.fromRGB(14, 11, 28)
-local CYAN = Color3.fromRGB(0, 229, 255)
-local PINK = Color3.fromRGB(255, 45, 170)
-local GOLD = Color3.fromRGB(255, 210, 40)
+local Color, Font = Theme.Color, Theme.Font
+local WHITE, PANEL, CYAN, PINK, GOLD = Color.white, Color.panel, Color.cyan, Color.pink, Color.gold
 local MULTI: { [number]: string } = { [2] = "雙殺！", [3] = "三殺！！", [4] = "四殺！！！", [5] = "五殺！！！！" }
 local STREAK: { [number]: string } = { [5] = "殺紅眼了", [8] = "無人能擋", [12] = "神擋殺神", [16] = "你就是傳說" }
 
@@ -40,7 +38,7 @@ end
 local function label(parent: Instance, size: number, props: { [string]: any }): TextLabel
 	local text = make("TextLabel", parent, {
 		BackgroundTransparency = 1,
-		Font = Enum.Font.GothamBlack,
+		Font = Font.heavy,
 		TextColor3 = WHITE,
 		TextSize = size,
 		TextStrokeTransparency = 0.5,
@@ -74,7 +72,7 @@ function Hud.start()
 		IgnoreGuiInset = true,
 		ScreenInsets = Enum.ScreenInsets.None,
 	})
-	local flash = make("Frame", gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(255, 0, 40), BackgroundTransparency = 1 })
+	local flash = make("Frame", gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color.dangerFlash, BackgroundTransparency = 1 })
 	local border = make("Frame", gui, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 })
 	local borderStroke = make("UIStroke", border, { Thickness = 14, Color = WHITE, Enabled = false, BorderStrokePosition = Enum.BorderStrokePosition.Inner })
 	local rainbow = {}
@@ -116,7 +114,7 @@ function Hud.start()
 	make("UIGradient", chargeFill, { Color = ColorSequence.new(rainbow) })
 
 	-- Health and rage, bottom left
-	local health = bar(root, UDim2.new(0, 30, 1, -62), UDim2.fromOffset(330, 26), Color3.fromRGB(90, 255, 120))
+	local health = bar(root, UDim2.new(0, 30, 1, -62), UDim2.fromOffset(330, 26), Color.healthStroke)
 	local healthText = label(root, 40, { Position = UDim2.new(0, 30, 1, -140), Size = UDim2.fromOffset(200, 44), TextXAlignment = Enum.TextXAlignment.Left })
 	local energy = bar(root, UDim2.new(0, 30, 1, -34), UDim2.fromOffset(330, 16), PINK)
 	local energyText = label(root, 22, { Position = UDim2.new(0, 374, 1, -58), Size = UDim2.fromOffset(300, 28), TextXAlignment = Enum.TextXAlignment.Left })
@@ -134,7 +132,7 @@ function Hud.start()
 			Size = UDim2.fromOffset(114, 50),
 			BackgroundColor3 = PANEL,
 			BackgroundTransparency = 0.25,
-			Font = Enum.Font.GothamBold,
+			Font = Font.bold,
 			Text = i .. "  " .. weapon.name,
 			TextColor3 = weapon.color,
 			TextSize = 15,
@@ -147,16 +145,16 @@ function Hud.start()
 
 	-- Timer and standings, top
 	local timer = label(root, 44, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 18), Size = UDim2.fromOffset(300, 48) })
-	local goal = label(root, 18, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 66), Size = UDim2.fromOffset(500, 24), Font = Enum.Font.GothamBold, Text = `先拿到 {Config.Match.killsToWin} 殺獲勝` })
+	local goal = label(root, 18, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 66), Size = UDim2.fromOffset(500, 24), Font = Font.bold, Text = `先拿到 {Config.Match.killsToWin} 殺獲勝` })
 	local board = make("Frame", root, { Position = UDim2.fromOffset(30, 70), Size = UDim2.fromOffset(270, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = PANEL, BackgroundTransparency = 0.4 })
 	make("UIListLayout", board, {})
 	make("UIPadding", board, { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) })
 	local rows = {}
 	for i = 1, 8 do
-		local row = label(board, 20, { Size = UDim2.new(1, 0, 0, 27), LayoutOrder = i, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Visible = false })
-		rows[i] = { name = row, score = label(row, 20, { Size = UDim2.fromScale(1, 1), Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Right }) }
+		local row = label(board, 20, { Size = UDim2.new(1, 0, 0, 27), LayoutOrder = i, Font = Font.bold, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Visible = false })
+		rows[i] = { name = row, score = label(row, 20, { Size = UDim2.fromScale(1, 1), Font = Font.heavy, TextXAlignment = Enum.TextXAlignment.Right }) }
 	end
-	local tips = label(root, 16, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(900, 22), Font = Enum.Font.GothamBold, TextTransparency = 0.25 })
+	local tips = label(root, 16, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(900, 22), Font = Font.bold, TextTransparency = 0.25 })
 
 	-- Kill feed, top right
 	local feed = make("Frame", root, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -30, 0, 70), Size = UDim2.fromOffset(460, 300), BackgroundTransparency = 1 })
@@ -166,7 +164,7 @@ function Hud.start()
 	local shout = label(root, 84, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.27), Size = UDim2.fromOffset(1200, 110), TextTransparency = 1, TextStrokeTransparency = 1 })
 	local shoutScale = make("UIScale", shout, {})
 	local kill = label(root, 26, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.64), Size = UDim2.fromOffset(800, 36), TextTransparency = 1, TextStrokeTransparency = 1 })
-	local death = label(root, 40, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(1000, 110), TextColor3 = Color3.fromRGB(255, 70, 100), Visible = false })
+	local death = label(root, 40, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(1000, 110), TextColor3 = Color.dangerMessage, Visible = false })
 	local result = make("Frame", root, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = PANEL, BackgroundTransparency = 0.35, Visible = false })
 	local resultTitle = label(result, 96, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.4), Size = UDim2.fromOffset(1300, 120) })
 	local resultText = label(result, 34, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.54), Size = UDim2.fromOffset(1200, 90) })
@@ -187,9 +185,9 @@ function Hud.start()
 		local weapon = Config.Weapons[info.weapon]
 		local line = label(feed, 18, {
 			Size = UDim2.fromOffset(460, 24),
-			Font = Enum.Font.GothamBold,
+			Font = Font.bold,
 			TextXAlignment = Enum.TextXAlignment.Right,
-			TextColor3 = if info.killer == mine then GOLD elseif info.victim == mine then Color3.fromRGB(255, 90, 110) else WHITE,
+			TextColor3 = if info.killer == mine then GOLD elseif info.victim == mine then Color.dangerFeed else WHITE,
 			Text = if info.killerName and weapon then `{info.killerName} [{weapon.name}] {info.victimName}` else `{info.victimName} 自爆了`,
 		})
 		task.delay(5, function()
@@ -223,7 +221,7 @@ function Hud.start()
 			Size = UDim2.fromOffset(spec[4], spec[4]),
 			BackgroundColor3 = PANEL,
 			BackgroundTransparency = 0.4,
-			Font = Enum.Font.GothamBlack,
+			Font = Font.heavy,
 			Text = spec[2],
 			TextColor3 = spec[5],
 			TextSize = 22,
@@ -309,7 +307,7 @@ function Hud.start()
 		local phase = (ReplicatedStorage:GetAttribute("Phase") or "Waiting") :: string
 		local left = math.max(0, ((ReplicatedStorage:GetAttribute("EndsAt") or 0) :: number) - workspace:GetServerTimeNow())
 		timer.Text = if phase == "Playing" then string.format("%d:%02d", left // 60, math.floor(left % 60)) else ""
-		timer.TextColor3 = if left < 30 then Color3.fromRGB(255, 80, 100) else WHITE
+		timer.TextColor3 = if left < 30 then Color.dangerTimer else WHITE
 		goal.Visible = phase == "Playing"
 		result.Visible = phase == "Ended"
 		if phase ~= wasPhase then

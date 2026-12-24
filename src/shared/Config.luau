@@ -1,5 +1,7 @@
 --!strict
 -- Every number worth tuning lives here. The server reads its own copy, so editing it in a client changes nothing.
+local Color = require(script.Parent.Theme).Color
+
 export type WeaponId = "Thunder" | "Dragon" | "BlackHole" | "Rainbow"
 export type Weapon = {
 	name: string,
@@ -24,8 +26,8 @@ Config.Weapons = {
 	Thunder = {
 		name = "雷神機槍",
 		slot = 1,
-		color = Color3.fromRGB(0, 229, 255),
-		accent = Color3.fromRGB(255, 240, 120),
+		color = Color.weaponThunder,
+		accent = Color.weaponThunderAccent,
 		interval = 0.075,
 		mag = 60,
 		reload = 1.3,
@@ -38,8 +40,8 @@ Config.Weapons = {
 	Dragon = {
 		name = "火龍霰彈槍",
 		slot = 2,
-		color = Color3.fromRGB(255, 96, 20),
-		accent = Color3.fromRGB(255, 210, 40),
+		color = Color.weaponDragon,
+		accent = Color.weaponDragonAccent,
 		interval = 0.7,
 		mag = 6,
 		reload = 1.5,
@@ -52,8 +54,8 @@ Config.Weapons = {
 	BlackHole = {
 		name = "黑洞砲",
 		slot = 3,
-		color = Color3.fromRGB(170, 60, 255),
-		accent = Color3.fromRGB(255, 90, 230),
+		color = Color.weaponBlackHole,
+		accent = Color.weaponBlackHoleAccent,
 		interval = 1,
 		mag = 2,
 		reload = 2.4,
@@ -66,8 +68,8 @@ Config.Weapons = {
 	Rainbow = {
 		name = "彩虹毀滅雷射",
 		slot = 4,
-		color = Color3.fromRGB(255, 60, 160),
-		accent = Color3.fromRGB(255, 255, 255),
+		color = Color.weaponRainbow,
+		accent = Color.weaponRainbowAccent,
 		interval = 1.2,
 		mag = 3,
 		reload = 2.2,

@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Color = require(ReplicatedStorage.Shared.Theme).Color
 local FX = require(script.Parent.FX)
 local Movement = require(script.Parent.Movement)
 local Sounds = require(script.Parent.Sounds)
@@ -60,9 +61,9 @@ local function onKill(info: KillInfo)
 	local weapon = Config.Weapons[info.weapon]
 	local color = if weapon then weapon.color else nil
 	FX.chunks(info.position, color, 34, 42, Vector3.new(0, 18, 0))
-	FX.ball(info.position, color or Color3.new(1, 1, 1), 6, 0.3)
-	FX.ring(info.position, Color3.new(1, 1, 1), 12, 0.4)
-	FX.flash(info.position, color or Color3.new(1, 1, 1), 36, 0.35)
+	FX.ball(info.position, color or Color.white, 6, 0.3)
+	FX.ring(info.position, Color.white, 12, 0.4)
+	FX.flash(info.position, color or Color.white, 36, 0.35)
 	Sounds.play("Kill", info.position)
 	if info.killer == me() and info.victim ~= me() then
 		FX.shake(0.6 + math.min(info.multi, 5) * 0.15)
@@ -106,7 +107,7 @@ local function updateOutlines()
 			local mark = outline :: Highlight
 			local humanoid = character:FindFirstChildOfClass("Humanoid")
 			local raging = workspace:GetServerTimeNow() < ((info:GetAttribute("RageUntil") or 0) :: number)
-			local color = if raging then Color3.fromHSV(os.clock() % 1, 1, 1) else Color3.fromRGB(255, 50, 80)
+			local color = if raging then Color3.fromHSV(os.clock() % 1, 1, 1) else Color.dangerOutline
 			mark.Enabled = humanoid ~= nil and humanoid.Health > 0
 			mark.OutlineColor = color
 			mark.FillColor = color

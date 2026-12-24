@@ -2,11 +2,14 @@
 -- Everything that flashes, explodes or shakes. Nothing here affects the outcome of a fight.
 local Debris = game:GetService("Debris")
 local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local Theme = require(ReplicatedStorage.Shared.Theme)
 local Input = require(script.Parent.Input)
 
-local WHITE = Color3.new(1, 1, 1)
+local Color = Theme.Color
+local WHITE = Color.white
 local BASE_FOV = 88
 local LEVELS = { { "全開", 1, 1 }, { "普通", 0.55, 0.5 }, { "低（不晃動）", 0.25, 0 } }
 
@@ -169,7 +172,7 @@ end
 function FX.fire(from: Vector3, direction: Vector3)
 	local cf = CFrame.lookAt(from, from + direction)
 	particles(cf, "rbxasset://textures/particles/fire_main.dds", 70, function(e)
-		e.Color = ColorSequence.new(Color3.fromRGB(255, 230, 120), Color3.fromRGB(255, 50, 0))
+		e.Color = ColorSequence.new(Color.fxFireStart, Color.fxFireEnd)
 		e.Size = NumberSequence.new(1.2, 6)
 		e.Transparency = NumberSequence.new(0.1, 1)
 		e.Lifetime = NumberRange.new(0.25, 0.55)
@@ -183,7 +186,7 @@ function FX.fire(from: Vector3, direction: Vector3)
 		local way = (cf * spread).LookVector
 		rod(from + way * 2, from + way * (22 + math.random() * 24), 0.18, Color3.fromRGB(255, math.random(90, 220), 30), 0.22)
 	end
-	FX.flash(from + direction * 4, Color3.fromRGB(255, 130, 30), 34, 0.3)
+	FX.flash(from + direction * 4, Color.fxFireLight, 34, 0.3)
 end
 
 function FX.rainbow(from: Vector3, to: Vector3)
@@ -223,9 +226,9 @@ end
 
 -- The flying shot: a black ball inside a purple halo.
 function FX.orb(from: Vector3, velocity: Vector3): () -> ()
-	local core = glow(Vector3.one * 2.4, CFrame.new(from), Color3.new(0, 0, 0), Enum.PartType.Ball)
+	local core = glow(Vector3.one * 2.4, CFrame.new(from), Color.black, Enum.PartType.Ball)
 	core.Material = Enum.Material.SmoothPlastic
-	local halo = glow(Vector3.one * 4, CFrame.new(from), Color3.fromRGB(190, 70, 255), Enum.PartType.Ball)
+	local halo = glow(Vector3.one * 4, CFrame.new(from), Color.fxOrbHalo, Enum.PartType.Ball)
 	halo.Material = Enum.Material.ForceField
 	local born, lastTrail = os.clock(), 0
 	local connection: RBXScriptConnection
@@ -244,7 +247,7 @@ function FX.orb(from: Vector3, velocity: Vector3): () -> ()
 		core.CFrame, halo.CFrame = cf, cf
 		if os.clock() - lastTrail > 0.03 / amount() then
 			lastTrail = os.clock()
-			FX.ball(cf.Position, Color3.fromRGB(150, 40, 255), 1.6, 0.35)
+			FX.ball(cf.Position, Color.fxOrbTrail, 1.6, 0.35)
 		end
 	end)
 	return stop
@@ -252,10 +255,10 @@ end
 
 -- The hole itself: matter spirals in until it bursts.
 function FX.hole(at: Vector3, time: number)
-	local core = glow(Vector3.one, CFrame.new(at), Color3.new(0, 0, 0), Enum.PartType.Ball)
+	local core = glow(Vector3.one, CFrame.new(at), Color.black, Enum.PartType.Ball)
 	core.Material = Enum.Material.SmoothPlastic
 	TweenService:Create(core, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Size = Vector3.one * 7 }):Play()
-	local halo = glow(Vector3.one * 9.5, CFrame.new(at), Color3.fromRGB(200, 80, 255), Enum.PartType.Ball)
+	local halo = glow(Vector3.one * 9.5, CFrame.new(at), Color.fxHoleHalo, Enum.PartType.Ball)
 	halo.Material = Enum.Material.ForceField
 	local bits = {}
 	local total = math.ceil(46 * amount())
@@ -298,10 +301,10 @@ function FX.number(at: Vector3, damage: number, head: boolean, dead: boolean)
 	local text = Instance.new("TextLabel")
 	text.BackgroundTransparency = 1
 	text.Size = UDim2.fromScale(1, 1)
-	text.Font = Enum.Font.GothamBlack
+	text.Font = Theme.Font.heavy
 	text.Text = if head then damage .. "!" else tostring(damage)
 	text.TextSize = if dead then 46 elseif head or damage >= 50 then 38 else 24
-	text.TextColor3 = if dead then Color3.fromRGB(255, 60, 90) elseif head then Color3.fromRGB(255, 220, 40) else WHITE
+	text.TextColor3 = if dead then Color.dangerNumber elseif head then Color.fxHeadshot else WHITE
 	text.TextStrokeTransparency = 0.2
 	text.Parent = board
 	board.StudsOffset = Vector3.zero
@@ -315,7 +318,7 @@ function FX.setRage(on: boolean)
 	TweenService:Create(grade, TweenInfo.new(0.3), {
 		Saturation = if on then 0.55 else 0,
 		Contrast = if on then 0.18 else 0,
-		TintColor = if on then Color3.fromRGB(255, 215, 235) else WHITE,
+		TintColor = if on then Color.fxRageTint else WHITE,
 	}):Play()
 end
 

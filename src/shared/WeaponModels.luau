@@ -1,17 +1,19 @@
 --!strict
 -- Builds the guns out of parts. The barrel points along -Z and the origin is the grip.
+local Color = require(script.Parent.Theme).Color
+
 export type Piece = { part: BasePart, offset: CFrame, spin: number }
 export type Gun = { model: Model, pieces: { Piece }, muzzle: CFrame }
 
-local DARK = Color3.fromRGB(38, 34, 60)
-local BLACK = Color3.new(0, 0, 0)
-local WHITE = Color3.new(1, 1, 1)
-local PEARL = Color3.fromRGB(170, 165, 200)
-local GOLD = Color3.fromRGB(255, 196, 40)
-local CYAN = Color3.fromRGB(0, 229, 255)
-local RED = Color3.fromRGB(190, 30, 24)
-local FIRE = Color3.fromRGB(255, 120, 20)
-local PURPLE = Color3.fromRGB(170, 60, 255)
+local DARK = Color.gunDark
+local BLACK = Color.black
+local WHITE = Color.white
+local PEARL = Color.gunPearl
+local GOLD = Color.gunGold
+local CYAN = Color.weaponThunder
+local RED = Color.gunRed
+local FIRE = Color.gunFire
+local PURPLE = Color.weaponBlackHole
 
 type Add = (size: Vector3, offset: CFrame, color: Color3, look: ("Neon" | "Metal" | "Glass")?, spin: number?, ball: boolean?) -> ()
 
@@ -47,7 +49,7 @@ local BUILD: { [string]: (add: Add) -> CFrame } = {
 		add(v(0.75, 0.22, 1.2), at(0, -0.22, -1.9) * turn(-0.22, 0, 0), RED) -- lower jaw
 		add(v(0.45, 0.35, 1.1), at(0, 0.12, -1.7), FIRE, "Neon") -- throat
 		for _, x in { -1, 1 } do
-			add(v(0.16, 0.16, 0.2), at(x * 0.36, 0.7, -1.75), Color3.fromRGB(255, 255, 90), "Neon") -- eyes
+			add(v(0.16, 0.16, 0.2), at(x * 0.36, 0.7, -1.75), Color.gunEye, "Neon") -- eyes
 			add(v(0.14, 0.14, 1), at(x * 0.36, 0.95, -0.7) * turn(-0.6, x * 0.3, 0), GOLD) -- horns
 			for i = 0, 2 do -- teeth
 				add(v(0.09, 0.24, 0.09), at(x * 0.34, 0.2, -2.6 + i * 0.35), WHITE)
@@ -66,7 +68,7 @@ local BUILD: { [string]: (add: Add) -> CFrame } = {
 		add(v(0.72, 0.72, 0.72), at(0, 0.2, -1.8), BLACK, nil, nil, true)
 		for i = 0, 7 do -- accretion ring
 			local a = turn(0, 0, math.pi / 4 * i)
-			add(v(0.42, 0.08, 0.14), at(0, 0.2, -1.8) * a * at(0, 0.78, 0), if i % 2 == 0 then PURPLE else Color3.fromRGB(255, 90, 230), "Neon", 7)
+			add(v(0.42, 0.08, 0.14), at(0, 0.2, -1.8) * a * at(0, 0.78, 0), if i % 2 == 0 then PURPLE else Color.weaponBlackHoleAccent, "Neon", 7)
 		end
 		for i = 0, 2 do -- prongs
 			local a = turn(0, 0, math.pi * 2 / 3 * i)
@@ -88,7 +90,7 @@ local BUILD: { [string]: (add: Add) -> CFrame } = {
 			add(v(0.16, 0.16, 0.7), at(0, 0.2, -4.2) * a * at(0, 0.5, 0) * turn(0.3, 0, 0.7), Color3.fromHSV(i / 4, 0.6, 1), "Neon", 5)
 		end
 		for _, x in { -1, 1 } do
-			add(v(0.06, 0.5, 1.3), at(x * 0.45, 0.5, -0.2) * turn(-0.3, 0, -x * 0.7), Color3.fromRGB(255, 60, 160), "Neon")
+			add(v(0.06, 0.5, 1.3), at(x * 0.45, 0.5, -0.2) * turn(-0.3, 0, -x * 0.7), Color.weaponRainbow, "Neon")
 		end
 		return at(0, 0.2, -4.6)
 	end,

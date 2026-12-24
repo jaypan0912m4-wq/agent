@@ -2,6 +2,13 @@
 -- The short waits only let whoever is watching see it go up piece by piece.
 local Lighting = game:GetService("Lighting")
 
+-- Colours come from the game's theme, so this stops before touching anything if the scripts are not in the place yet.
+-- It loads a copy because Studio remembers the first version of a module it loads and would miss later edits.
+local scripts = game:GetService("ReplicatedStorage"):FindFirstChild("Shared")
+local theme = scripts and scripts:FindFirstChild("Theme")
+assert(theme, "Shared.Theme is missing: put the scripts from src/ into this place first, then run this again")
+local Color = require(theme:Clone()).Color
+
 local old = workspace:FindFirstChild("Arena")
 if old then
 	old:Destroy()
@@ -13,13 +20,13 @@ for _, name in { "Baseplate", "SpawnLocation" } do
 	end
 end
 
-local CYAN = Color3.fromRGB(0, 229, 255)
-local PINK = Color3.fromRGB(255, 45, 170)
-local GOLD = Color3.fromRGB(255, 196, 0)
-local LIME = Color3.fromRGB(120, 255, 60)
+local CYAN = Color.cyan
+local PINK = Color.pink
+local GOLD = Color.arenaGold
+local LIME = Color.arenaLime
 local QUADRANT = { CYAN, PINK, GOLD, LIME }
-local DARK = Color3.fromRGB(74, 62, 128)
-local DARKER = Color3.fromRGB(42, 35, 78)
+local DARK = Color.arenaSolid
+local DARKER = Color.arenaGround
 local HALF = 110
 
 local arena = Instance.new("Folder")
@@ -70,8 +77,8 @@ end
 Lighting.ClockTime = 0
 Lighting.Brightness = 3
 Lighting.ExposureCompensation = 0.1
-Lighting.Ambient = Color3.fromRGB(165, 145, 215)
-Lighting.OutdoorAmbient = Color3.fromRGB(140, 120, 200)
+Lighting.Ambient = Color.arenaAmbient
+Lighting.OutdoorAmbient = Color.arenaOutdoor
 Lighting.EnvironmentDiffuseScale = 0.4
 Lighting.EnvironmentSpecularScale = 0.6
 local function effect(class: string): any
@@ -90,13 +97,13 @@ local grade = effect("ColorCorrectionEffect")
 grade.Contrast, grade.Saturation = 0.12, 0.18
 local air = effect("Atmosphere")
 air.Density, air.Offset, air.Haze, air.Glare = 0.28, 0, 1.2, 0
-air.Color, air.Decay = Color3.fromRGB(150, 90, 220), Color3.fromRGB(40, 20, 80)
+air.Color, air.Decay = Color.arenaAir, Color.arenaAirDecay
 task.wait(0.6)
 
 -- Floor and glowing grid
 solidBlock(Vector3.new(HALF * 2, 2, HALF * 2), CFrame.new(0, -1, 0), DARKER).Reflectance = 0.08
 for i = -5, 5 do
-	local color = if i == 0 then PINK else Color3.fromRGB(70, 50, 190)
+	local color = if i == 0 then PINK else Color.arenaGrid
 	neon(Vector3.new(HALF * 2, 0.06, 0.35), CFrame.new(0, 0.02, i * 20), color)
 	neon(Vector3.new(0.35, 0.06, HALF * 2), CFrame.new(i * 20, 0.03, 0), color)
 	task.wait(0.05)
@@ -156,7 +163,7 @@ local function jumpPad(position: Vector3, color: Color3)
 	local pad = neon(Vector3.new(8, 0.6, 8), CFrame.new(position + Vector3.new(0, 0.3, 0)), color, pads)
 	pad.Name = "JumpPad"
 	pad.Transparency = 0.25
-	neon(Vector3.new(4, 0.7, 4), CFrame.new(position + Vector3.new(0, 0.35, 0)), Color3.new(1, 1, 1))
+	neon(Vector3.new(4, 0.7, 4), CFrame.new(position + Vector3.new(0, 0.35, 0)), Color.white)
 	local light = Instance.new("PointLight")
 	light.Color, light.Range, light.Brightness = color, 18, 2
 	light.Parent = pad

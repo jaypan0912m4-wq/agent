@@ -17,9 +17,10 @@ Roblox 玩家對戰射擊遊戲：四把浮誇武器、狂暴模式、衝刺加�
 ## 檔案
 
 - `src/shared/Config.luau`：所有可調的數字（傷害、射速、彈匣、比賽時間、機器人強度）
+- `src/shared/Theme.luau`：所有固定的顏色和字型，改一個地方，用到它的地方都會跟著變
 - `src/server`：傷害、分數、重生、機器人，全部由伺服器決定
 - `src/client`：輸入、移動、槍的動作、特效、聲音、畫面
-- `studio/01-arena.luau`：在 Studio 裡執行一次就會蓋好場地和燈光（會刪掉舊的 `Arena`、`Baseplate`、`SpawnLocation`）
+- `studio/01-arena.luau`：先把 `src` 放進 Studio，再執行一次就會蓋好場地和燈光（會刪掉舊的 `Arena`、`Baseplate`、`SpawnLocation`）；改了主題裡的場地顏色也要重新執行
 - `tools/deploy.mjs`、`tools/studio.mjs`：把 `src` 寫進開著的 Roblox Studio（需先在 Studio 開啟 MCP 伺服器）
 
 ```bash

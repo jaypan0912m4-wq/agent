@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Color = require(ReplicatedStorage.Shared.Theme).Color
 local FX = require(script.Parent.FX)
 local Input = require(script.Parent.Input)
 local Sounds = require(script.Parent.Sounds)
@@ -70,7 +71,7 @@ local function jumpRequested()
 	if humanoid.FloorMaterial == Enum.Material.Air and now - leftGround > 0.12 then
 		usedDouble = true
 		setUpward(root, Config.Move.doubleJump)
-		FX.ring(root.Position - Vector3.new(0, 3, 0), Color3.fromRGB(0, 229, 255), 6, 0.35)
+		FX.ring(root.Position - Vector3.new(0, 3, 0), Color.cyan, 6, 0.35)
 		Sounds.play("Jump")
 	end
 end
