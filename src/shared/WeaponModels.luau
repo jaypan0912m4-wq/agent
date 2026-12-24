@@ -3,7 +3,7 @@
 export type Piece = { part: BasePart, offset: CFrame, spin: number }
 export type Gun = { model: Model, pieces: { Piece }, muzzle: CFrame }
 
-local DARK = Color3.fromRGB(38, 34, 60)
+local DARK = Color3.fromRGB(84, 88, 112)
 local BLACK = Color3.new(0, 0, 0)
 local WHITE = Color3.new(1, 1, 1)
 local PEARL = Color3.fromRGB(170, 165, 200)

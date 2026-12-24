@@ -74,7 +74,20 @@ function Hud.start()
 		IgnoreGuiInset = true,
 		ScreenInsets = Enum.ScreenInsets.None,
 	})
-	local flash = make("Frame", gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(255, 0, 40), BackgroundTransparency = 1 })
+	-- Damage reddens only the edges of the screen, so the middle stays readable.
+	local edges = {}
+	for i, size in { UDim2.fromScale(0.2, 1), UDim2.fromScale(1, 0.28), UDim2.fromScale(0.2, 1), UDim2.fromScale(1, 0.28) } do
+		local corner = if i > 2 then Vector2.one else Vector2.zero
+		local edge = make("Frame", gui, {
+			AnchorPoint = corner,
+			Position = UDim2.fromScale(corner.X, corner.Y),
+			Size = size,
+			BackgroundColor3 = Color3.fromRGB(255, 0, 40),
+			BackgroundTransparency = 1,
+		})
+		make("UIGradient", edge, { Rotation = (i - 1) * 90, Transparency = NumberSequence.new(0, 1) })
+		edges[i] = edge
+	end
 	local border = make("Frame", gui, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 })
 	local borderStroke = make("UIStroke", border, { Thickness = 14, Color = WHITE, Enabled = false, BorderStrokePosition = Enum.BorderStrokePosition.Inner })
 	local rainbow = {}
@@ -83,11 +96,11 @@ function Hud.start()
 	end
 	local borderGradient = make("UIGradient", borderStroke, { Color = ColorSequence.new(rainbow) })
 
-	-- Everything else scales with the screen height.
+	-- Everything else scales with the screen, but never so small that the text stops being readable.
 	local root = make("Frame", gui, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 })
 	local scale = make("UIScale", root, {})
 	local function fit()
-		local s = math.clamp(gui.AbsoluteSize.Y / 900, 0.45, 2)
+		local s = math.clamp(math.min(gui.AbsoluteSize.Y / 720, gui.AbsoluteSize.X / 1280), 0.7, 2)
 		scale.Scale = s
 		root.Size = UDim2.fromScale(1 / s, 1 / s)
 	end
@@ -103,6 +116,7 @@ function Hud.start()
 			Size = if i % 2 == 0 then UDim2.fromOffset(3, 12) else UDim2.fromOffset(12, 3),
 			BackgroundColor3 = WHITE,
 		})
+		make("UIStroke", lines[i], { Color = Color3.new(0, 0, 0), Thickness = 1, Transparency = 0.2 })
 		marks[i] = make("Frame", centre, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Size = UDim2.fromOffset(4, 18),
@@ -133,11 +147,11 @@ function Hud.start()
 			Position = UDim2.new(1, -30 - (#Config.Order - i) * 122, 1, -24),
 			Size = UDim2.fromOffset(114, 50),
 			BackgroundColor3 = PANEL,
-			BackgroundTransparency = 0.25,
+			BackgroundTransparency = 0.1,
 			Font = Enum.Font.GothamBold,
 			Text = i .. "  " .. weapon.name,
-			TextColor3 = weapon.color,
-			TextSize = 15,
+			TextColor3 = WHITE,
+			TextSize = 17,
 			TextWrapped = true,
 			AutoButtonColor = false,
 		})
@@ -148,7 +162,7 @@ function Hud.start()
 	-- Timer and standings, top
 	local timer = label(root, 44, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 18), Size = UDim2.fromOffset(300, 48) })
 	local goal = label(root, 18, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 66), Size = UDim2.fromOffset(500, 24), Font = Enum.Font.GothamBold, Text = `先拿到 {Config.Match.killsToWin} 殺獲勝` })
-	local board = make("Frame", root, { Position = UDim2.fromOffset(30, 70), Size = UDim2.fromOffset(270, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = PANEL, BackgroundTransparency = 0.4 })
+	local board = make("Frame", root, { Position = UDim2.fromOffset(30, 70), Size = UDim2.fromOffset(270, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = PANEL, BackgroundTransparency = 0.2 })
 	make("UIListLayout", board, {})
 	make("UIPadding", board, { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) })
 	local rows = {}
@@ -186,12 +200,15 @@ function Hud.start()
 		local mine = player:GetAttribute("FighterId")
 		local weapon = Config.Weapons[info.weapon]
 		local line = label(feed, 18, {
-			Size = UDim2.fromOffset(460, 24),
+			Size = UDim2.fromOffset(0, 26),
+			AutomaticSize = Enum.AutomaticSize.X,
+			BackgroundColor3 = PANEL,
+			BackgroundTransparency = 0.35,
 			Font = Enum.Font.GothamBold,
-			TextXAlignment = Enum.TextXAlignment.Right,
 			TextColor3 = if info.killer == mine then GOLD elseif info.victim == mine then Color3.fromRGB(255, 90, 110) else WHITE,
 			Text = if info.killerName and weapon then `{info.killerName} [{weapon.name}] {info.victimName}` else `{info.victimName} 自爆了`,
 		})
+		make("UIPadding", line, { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) })
 		task.delay(5, function()
 			line:Destroy()
 		end)
@@ -271,7 +288,10 @@ function Hud.start()
 		health.Size = UDim2.fromScale(hp, 1)
 		health.BackgroundColor3 = Color3.fromHSV(hp * 0.36, 0.75, 1)
 		healthText.Text = tostring(math.ceil(hp * 100))
-		flash.BackgroundTransparency = 1 - math.max(math.clamp(0.26 - (now - Combat.lastHurt), 0, 0.26), if hp > 0 and hp < 0.3 then 0.12 else 0)
+		local red = math.max(math.clamp(0.7 - (now - Combat.lastHurt) * 1.5, 0, 0.7), if hp > 0 and hp < 0.3 then 0.45 else 0)
+		for _, edge in edges do
+			edge.BackgroundTransparency = 1 - red
+		end
 		dash.Size = UDim2.fromScale(1 - math.clamp((Movement.dashReadyAt - now) / Config.Move.dashCooldown, 0, 1), 1)
 		if humanoid then
 			death.Visible = false
@@ -289,7 +309,7 @@ function Hud.start()
 		end
 		energy.Size = UDim2.fromScale(math.clamp(power, 0, 1), 1)
 		energy.BackgroundColor3 = if raging or power >= 1 then Color3.fromHSV(now * 0.8 % 1, 0.8, 1) else PINK
-		energyText.TextColor3 = energy.BackgroundColor3
+		energyText.TextColor3 = GOLD
 		borderStroke.Enabled = raging
 		if raging and not wasRaging then
 			shoutOut("狂暴模式！！", GOLD)

@@ -63,7 +63,7 @@ function FX.flash(at: Vector3, color: Color3, range: number, time: number)
 	local spot = glow(Vector3.one * 0.1, CFrame.new(at), color)
 	spot.Transparency = 1
 	local light = Instance.new("PointLight")
-	light.Color, light.Range, light.Brightness = color, range, 6
+	light.Color, light.Range, light.Brightness = color, range, 2.5
 	light.Parent = spot
 	TweenService:Create(light, TweenInfo.new(time), { Brightness = 0 }):Play()
 	Debris:AddItem(spot, time)
