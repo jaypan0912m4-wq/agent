@@ -27,8 +27,9 @@ Combat.lastHit = 0
 Combat.lastHitHead = false
 Combat.lastHurt = 0
 Combat.onKill = nil :: ((KillInfo) -> ())?
+Combat.onFrozen = nil :: ((seconds: number) -> ())?
 
-local orbs: { [string]: () -> () } = {}
+local flying: { [number]: () -> () } = {} -- shots in the air, each with the function that removes it
 
 local function me(): string
 	return (player:GetAttribute("FighterId") or "") :: string
@@ -48,6 +49,8 @@ local function onShot(shooter: string, kind: string, from: Vector3, to: Vector3)
 		return
 	elseif kind == "Thunder" then
 		FX.lightning(start, to, weapon.color, 0.2)
+	elseif kind == "Frost" then
+		FX.frost(start, to)
 	elseif kind == "Dragon" then
 		FX.fire(start, direction)
 	elseif kind == "Rainbow" then
@@ -74,47 +77,6 @@ local function onKill(info: KillInfo)
 	end
 end
 
--- Outlines opponents so they stand out against the dark arena; raging ones cycle through colours.
-local function updateOutlines()
-	local fighters = ReplicatedStorage:FindFirstChild("Fighters")
-	if not fighters then
-		return
-	end
-	for _, info in fighters:GetChildren() do
-		local character: Model? = nil
-		if info:GetAttribute("Bot") then
-			for _, model in workspace:GetChildren() do
-				if model:IsA("Model") and model:GetAttribute("FighterId") == info.Name then
-					character = model
-				end
-			end
-		else
-			for _, other in Players:GetPlayers() do
-				if other:GetAttribute("FighterId") == info.Name then
-					character = other.Character
-				end
-			end
-		end
-		if character and info.Name ~= me() then
-			local outline = character:FindFirstChild("Outline") :: Highlight?
-			if not outline then
-				outline = Instance.new("Highlight")
-				outline.Name = "Outline"
-				outline.DepthMode = Enum.HighlightDepthMode.Occluded
-				outline.Parent = character
-			end
-			local mark = outline :: Highlight
-			local humanoid = character:FindFirstChildOfClass("Humanoid")
-			local raging = workspace:GetServerTimeNow() < ((info:GetAttribute("RageUntil") or 0) :: number)
-			local color = if raging then Color3.fromHSV(os.clock() % 1, 1, 1) else Color3.fromRGB(255, 50, 80)
-			mark.Enabled = humanoid ~= nil and humanoid.Health > 0
-			mark.OutlineColor = color
-			mark.FillColor = color
-			mark.FillTransparency = if raging then 0.35 else 0.75
-		end
-	end
-end
-
 function Combat.start()
 	Net.get("Shot").OnClientEvent:Connect(onShot)
 	Net.get("Kill").OnClientEvent:Connect(onKill)
@@ -128,25 +90,65 @@ function Combat.start()
 		Combat.lastHurt = os.clock()
 		FX.shake(math.min(damage / 60, 0.9))
 	end)
-	Net.get("Projectile").OnClientEvent:Connect(function(shooter: string, from: Vector3, velocity: Vector3)
-		if orbs[shooter] then
-			orbs[shooter]()
+	-- Sent when a shot is fired, and again each time it bounces.
+	Net.get("Projectile").OnClientEvent:Connect(function(id: number, kind: string, shooter: string, from: Vector3, velocity: Vector3)
+		local bounced = flying[id]
+		if bounced then
+			bounced()
+			FX.chunks(from, Config.Weapons[kind].color, 5, 20)
+			Sounds.play("Bounce", from)
+		else
+			from += velocity.Unit * 3
+			if shooter ~= me() then
+				Sounds.play(kind, from)
+			end
 		end
-		orbs[shooter] = FX.orb(from + velocity.Unit * 3, velocity)
-		if shooter ~= me() then
-			Sounds.play("BlackHole", from)
+		flying[id] = FX.fly(kind, from, velocity)
+	end)
+	Net.get("Land").OnClientEvent:Connect(function(id: number, kind: string, shooter: string, at: Vector3)
+		if flying[id] then
+			flying[id]()
+			flying[id] = nil
+		end
+		local color = Config.Weapons[kind].color
+		if kind == "BlackHole" then
+			FX.hole(at, Config.BlackHole.pullTime)
+			Sounds.play("Hole", at)
+			if shooter ~= me() then
+				Movement.pull(at, Config.BlackHole.pullTime)
+			end
+		elseif kind == "Rocket" then
+			FX.explosion(at, color, Config.Rocket.radius)
+			Sounds.play("Boom", at)
+		else
+			FX.chunks(at, color, 10, 25)
 		end
 	end)
-	Net.get("Hole").OnClientEvent:Connect(function(shooter: string, at: Vector3)
-		if orbs[shooter] then
-			orbs[shooter]()
-			orbs[shooter] = nil
+	Net.get("Strike").OnClientEvent:Connect(function(at: Vector3, seconds: number)
+		FX.strike(at, seconds)
+		Sounds.play("Orbital", at)
+		task.delay(seconds, function()
+			Sounds.play("Strike", at)
+		end)
+	end)
+	Net.get("Freeze").OnClientEvent:Connect(function(id: string, at: Vector3, seconds: number)
+		Sounds.play("Freeze", at)
+		if id ~= me() then
+			FX.ice(at, seconds)
+			return
 		end
-		FX.hole(at, Config.BlackHole.pullTime)
-		Sounds.play("Hole", at)
-		if shooter ~= me() then
-			Movement.pull(at, Config.BlackHole.pullTime)
+		Movement.frozenUntil = os.clock() + seconds
+		FX.shake(0.6)
+		if Combat.onFrozen then
+			Combat.onFrozen(seconds)
 		end
+	end)
+	-- The server drops whatever is in the air when a round starts, without a landing for each.
+	ReplicatedStorage:GetAttributeChangedSignal("Phase"):Connect(function()
+		for _, remove in flying do
+			remove()
+		end
+		table.clear(flying)
 	end)
 	Net.get("Boom").OnClientEvent:Connect(function(at: Vector3)
 		FX.explosion(at, Config.Weapons.BlackHole.color, 20)
@@ -164,12 +166,6 @@ function Combat.start()
 				Sounds.play("Rage")
 				FX.shake(1.4)
 			end
-		end
-	end)
-	task.spawn(function()
-		while true do
-			updateOutlines()
-			task.wait(0.1)
 		end
 	end)
 end

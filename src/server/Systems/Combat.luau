@@ -118,14 +118,18 @@ end
 
 local FIRE: { [string]: (f: Fighter, origin: Vector3, direction: Vector3, target: Fighter?, head: boolean, scale: number) -> () } = {}
 
+-- Where a straight shot ends: on the target, on the arena, or out of range.
+local function reach(range: number, origin: Vector3, direction: Vector3, target: Fighter?): Vector3
+	if target and target.root then
+		return target.root.Position
+	end
+	local hit = workspace:Raycast(origin, direction * range, arenaOnly)
+	return if hit then hit.Position else origin + direction * range
+end
+
 function FIRE.Thunder(f, origin, direction, target, head, scale)
 	local weapon = Config.Weapons.Thunder
-	local hit = workspace:Raycast(origin, direction * weapon.range, arenaOnly)
-	local finish = if hit then hit.Position else origin + direction * weapon.range
-	if target and target.root then
-		finish = target.root.Position
-	end
-	broadcastShot(f, false, "Thunder", origin, finish)
+	broadcastShot(f, false, "Thunder", origin, reach(weapon.range, origin, direction, target))
 	if not target or not target.root then
 		return
 	end
@@ -181,51 +185,160 @@ function FIRE.Rainbow(f, origin, direction, _, _, scale)
 	end
 end
 
-type Ball = { owner: Fighter, position: Vector3, velocity: Vector3, dies: number, scale: number }
-type Hole = { owner: Fighter, position: Vector3, bursts: number, scale: number }
-local balls: { Ball } = {}
-local holes: { Hole } = {}
-
-function FIRE.BlackHole(f, origin, direction, _, _, scale)
-	local velocity = direction * Config.BlackHole.speed
-	table.insert(balls, {
-		owner = f,
-		position = origin,
-		velocity = velocity,
-		dies = os.clock() + Config.BlackHole.life,
-		scale = scale,
-	})
-	Net.get("Projectile"):FireAllClients(f.id, origin, velocity)
+function FIRE.Frost(f, origin, direction, target, head, scale)
+	local weapon, ice = Config.Weapons.Frost, Config.Frost
+	broadcastShot(f, false, "Frost", origin, reach(weapon.range, origin, direction, target))
+	if not target or not target.root then
+		return
+	end
+	local now = os.clock()
+	if playing() and now > target.shieldUntil and now > target.thawsAt + ice.immunity then
+		target.chill = if now - target.chilledAt > ice.fadeAfter then 1 else target.chill + 1
+		target.chilledAt = now
+		if target.chill >= ice.shards then
+			target.chill = 0
+			target.thawsAt = now + ice.freeze
+			Fighters.freeze(target, ice.freeze)
+			Net.get("Freeze"):FireAllClients(target.id, target.root.Position, ice.freeze)
+		end
+	end
+	damage(f, target, weapon.damage * scale * (if head then weapon.headMultiplier else 1), "Frost", head)
 end
 
-local function stepBalls(dt: number)
-	for i = #balls, 1, -1 do
-		local ball = balls[i]
-		local step = ball.velocity * dt
-		local hit = workspace:Raycast(ball.position, step, arenaOnly)
-		local stop: Vector3? = if hit then hit.Position + hit.Normal * 1.5 else nil
+-- Hurts and throws everyone the blast can see, less towards its edge. Whoever fired it is thrown but not hurt.
+type Blast = { radius: number, edgeDamage: number, push: number, lift: number }
+local function blast(owner: Fighter, at: Vector3, spec: Blast, weapon: string, scale: number)
+	local centre = Config.Weapons[weapon].damage
+	for _, other in Fighters.all() do
+		local root = other.root
+		if other.alive and root then
+			local offset = root.Position - at
+			local far = offset.Magnitude / spec.radius
+			if far <= 1 and canSee(at, other) then
+				local away = if far > 0.01 then offset.Unit else Vector3.yAxis
+				push(other, away * spec.push * (1 - far * 0.5) + Vector3.new(0, spec.lift, 0))
+				damage(owner, other, (centre + (spec.edgeDamage - centre) * far) * scale, weapon)
+			end
+		end
+	end
+end
+
+type Strike = { owner: Fighter, at: Vector3, lands: number, scale: number }
+local strikes: { Strike } = {}
+
+-- Marks a spot; the beam comes straight down on whatever is highest there, so a roof is good cover.
+function FIRE.Orbital(f, origin, direction, _, _, scale)
+	local hit = workspace:Raycast(origin, direction * Config.Weapons.Orbital.range, arenaOnly)
+	if not hit then
+		return
+	end
+	local spot = hit.Position + hit.Normal
+	local down = workspace:Raycast(Vector3.new(spot.X, 120, spot.Z), Vector3.new(0, -130, 0), arenaOnly)
+	local at = (if down then down.Position else spot) + Vector3.new(0, 1, 0)
+	table.insert(strikes, { owner = f, at = at, lands = os.clock() + Config.Orbital.delay, scale = scale })
+	Net.get("Strike"):FireAllClients(at, Config.Orbital.delay)
+end
+
+local function stepStrikes()
+	for i = #strikes, 1, -1 do
+		local strike = strikes[i]
+		if os.clock() >= strike.lands then
+			table.remove(strikes, i)
+			blast(strike.owner, strike.at, Config.Orbital, "Orbital", strike.scale)
+		end
+	end
+end
+
+-- Everything that flies: black hole shots, rockets and saws.
+type Shot = {
+	id: number,
+	kind: string,
+	owner: Fighter,
+	position: Vector3,
+	velocity: Vector3,
+	dies: number,
+	scale: number,
+	bounces: number,
+	struck: { [Fighter]: number }, -- when a saw may cut the same fighter again
+}
+type Hole = { owner: Fighter, position: Vector3, bursts: number, scale: number }
+local shots: { Shot } = {}
+local lastShot = 0
+local holes: { Hole } = {}
+
+local function announce(shot: Shot)
+	Net.get("Projectile"):FireAllClients(shot.id, shot.kind, shot.owner.id, shot.position, shot.velocity)
+end
+
+for _, kind in { "BlackHole", "Rocket", "Saw" } do
+	FIRE[kind] = function(f, origin, direction, _, _, scale)
+		local spec = (Config :: any)[kind]
+		lastShot += 1
+		local shot: Shot = {
+			id = lastShot,
+			kind = kind,
+			owner = f,
+			position = origin,
+			velocity = direction * spec.speed,
+			dies = os.clock() + spec.life,
+			scale = scale,
+			bounces = spec.bounces or 0,
+			struck = {},
+		}
+		table.insert(shots, shot)
+		announce(shot)
+	end
+end
+
+local function land(shot: Shot, at: Vector3)
+	Net.get("Land"):FireAllClients(shot.id, shot.kind, shot.owner.id, at)
+	if shot.kind == "BlackHole" then
+		table.insert(holes, {
+			owner = shot.owner,
+			position = at,
+			bursts = os.clock() + Config.BlackHole.pullTime,
+			scale = shot.scale,
+		})
+	elseif shot.kind == "Rocket" then
+		blast(shot.owner, at, Config.Rocket, "Rocket", shot.scale)
+	end
+end
+
+local function stepShots(dt: number)
+	local now = os.clock()
+	for i = #shots, 1, -1 do
+		local shot = shots[i]
+		local step = shot.velocity * dt
+		local hit = workspace:Raycast(shot.position, step, arenaOnly)
+		local stop: Vector3? = nil
+		if hit and shot.bounces > 0 then
+			shot.bounces -= 1
+			shot.position = hit.Position + hit.Normal * 0.5
+			shot.velocity -= hit.Normal * 2 * shot.velocity:Dot(hit.Normal)
+			step = Vector3.zero
+			announce(shot)
+		elseif hit then
+			stop = hit.Position + hit.Normal * 1.5
+		end
 		if not stop then
 			for _, other in Fighters.all() do
-				if other ~= ball.owner and other.alive and other.root then
-					local offset, along = offRay(ball.position, ball.velocity.Unit, other.root.Position)
-					if offset < 4.5 and along > -2 and along < step.Magnitude + 2 then
-						stop = other.root.Position
-						break
+				if other ~= shot.owner and other.alive and other.root and now > (shot.struck[other] or 0) then
+					local offset, along = offRay(shot.position, shot.velocity.Unit, other.root.Position)
+					if offset < (Config :: any)[shot.kind].reach and along > -2 and along < step.Magnitude + 2 then
+						if shot.kind ~= "Saw" then
+							stop = other.root.Position
+							break
+						end
+						shot.struck[other] = now + Config.Saw.rehit -- cuts and keeps going
+						damage(shot.owner, other, Config.Weapons.Saw.damage * shot.scale, "Saw")
 					end
 				end
 			end
 		end
-		ball.position += step
-		if stop or os.clock() > ball.dies then
-			table.remove(balls, i)
-			local position = stop or ball.position
-			table.insert(holes, {
-				owner = ball.owner,
-				position = position,
-				bursts = os.clock() + Config.BlackHole.pullTime,
-				scale = ball.scale,
-			})
-			Net.get("Hole"):FireAllClients(ball.owner.id, position)
+		shot.position += step
+		if stop or now > shot.dies then
+			table.remove(shots, i)
+			land(shot, stop or shot.position)
 		end
 	end
 end
@@ -265,8 +378,9 @@ function Combat.fire(f: Fighter, weapon: string, origin: Vector3, direction: Vec
 end
 
 function Combat.clearProjectiles()
-	table.clear(balls)
+	table.clear(shots)
 	table.clear(holes)
+	table.clear(strikes)
 end
 
 -- Remote handlers -----------------------------------------------------------
@@ -332,9 +446,9 @@ local function onShoot(player: Player, weaponId: any, origin: any, direction: an
 	f.nextFire[weaponId] = math.max(due, now) + weapon.interval / (if rage then Config.Rage.fireRate else 1)
 	f.shieldUntil = 0
 
-	-- Only the machine gun trusts a claimed target, and only one the shot could really have reached.
+	-- Only the two rapid-fire guns trust a claimed target, and only one the shot could really have reached.
 	local target: Fighter? = nil
-	if weaponId == "Thunder" and typeof(targetId) == "string" then
+	if (weaponId == "Thunder" or weaponId == "Frost") and typeof(targetId) == "string" then
 		local claimed = Fighters.get(targetId)
 		if claimed and claimed ~= f and claimed.alive and claimed.root then
 			local offset, along = offRay(origin, direction, claimed.root.Position)
@@ -385,8 +499,9 @@ function Combat.start()
 		end
 	end)
 	RunService.Heartbeat:Connect(function(dt)
-		stepBalls(dt)
+		stepShots(dt)
 		stepHoles()
+		stepStrikes()
 	end)
 end
 

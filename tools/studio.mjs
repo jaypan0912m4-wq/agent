@@ -83,7 +83,7 @@ try {
     }
     if (!studioId) throw new Error("Studio did not connect");
     const state = JSON.parse((await request("tools/call", { name: "list_roblox_studios", arguments: {} })).content[0].text);
-    if (state.studios[0].mode !== "Edit" && steps.some((s) => s.tool === "start_stop_play")) throw new Error("a playtest is already running; leaving it alone");
+    if (state.studios[0].mode !== "Edit" && steps.some((s) => s.tool === "start_stop_play" || s.args?.datamodel_type === "Edit")) throw new Error("a playtest is already running; leaving it alone");
     let shot = 0;
     for (const [i, step] of steps.entries()) {
       if (step.wait) { await new Promise((r) => setTimeout(r, step.wait * 1000)); continue; }
