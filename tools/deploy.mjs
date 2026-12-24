@@ -1,5 +1,5 @@
 // Turns the files under src/ into Studio steps: node deploy.mjs <src dir> <steps.json> [path filter]
-// Each script opens in Studio's editor and fills in as it is written, so it can be watched.
+// Each script opens in Studio's editor as it arrives, so it can be watched.
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
@@ -52,17 +52,12 @@ for i, name in path do
 	at = child
 end
 local source = ${quote(readFileSync(f, "utf8").replace(/\r\n/g, "\n"))}
-pcall(function() Editor:OpenScriptDocumentAsync(at) end)
-local lines = string.split(source, "\\n")
-for i = 1, 5 do
-	local part = table.concat(lines, "\\n", 1, math.max(1, #lines * i // 6))
-	pcall(function() Editor:UpdateSourceAsync(at, function() return part end) end)
-	task.wait(0.12)
-end
-Editor:UpdateSourceAsync(at, function() return source end)
-task.wait(0.2)
+at.Source = source
+-- Show it in the editor. Nothing waits for this, because editor calls sometimes never return.
+task.spawn(function() pcall(function() Editor:OpenScriptDocumentAsync(at) end) end)
+task.wait(0.4)
 assert(at.Source == source, "source did not match")
-return at:GetFullName() .. " - " .. #lines .. " lines"`,
+return at:GetFullName() .. " - " .. #string.split(source, "\\n") .. " lines"`,
     },
   };
 });
