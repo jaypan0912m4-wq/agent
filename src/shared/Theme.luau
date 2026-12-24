@@ -35,11 +35,19 @@ Theme.Color = {
 
 	-- What the gun models are made of
 	gunDark = rgb(84, 88, 112),
+	gunSteel = rgb(138, 144, 172),
+	gunStone = rgb(120, 108, 160), -- black hole cannon body
 	gunPearl = rgb(170, 165, 200),
+	gunBone = rgb(235, 225, 200), -- dragon horns and teeth
 	gunGold = rgb(255, 196, 40),
-	gunRed = rgb(190, 30, 24),
-	gunFire = rgb(255, 120, 20),
+	gunRed = rgb(235, 48, 36),
+	gunRedPlate = rgb(150, 40, 34), -- dragon back plate
+	gunRedScale = rgb(170, 28, 24), -- dragon shoulder scales
 	gunEye = rgb(255, 255, 90),
+	gunRainbowCore = rgb(255, 90, 190),
+	-- Deeper than they look in play: neon and the bright exposure push these towards yellow and pink.
+	gunFire = rgb(255, 60, 5),
+	gunPurple = rgb(100, 25, 255),
 
 	-- Effects
 	fxFireStart = rgb(255, 230, 120),

@@ -56,8 +56,9 @@ local function block(parent: Instance, size: Vector3, cf: CFrame, color: Color3,
 	p.Parent = parent
 	return p
 end
+-- Each kind of thing has its own material, so walls, crates and ramps look different up close.
 local function solidBlock(size: Vector3, cf: CFrame, color: Color3?, material: Enum.Material?): Part
-	return block(solid, size, cf, color or COVER_GREY, material or Enum.Material.Metal)
+	return block(solid, size, cf, color or COVER_GREY, material or Enum.Material.Slate)
 end
 local function neon(size: Vector3, cf: CFrame, color: Color3, parent: Instance?): Part
 	local p = block(parent or glow, size, cf, color, Enum.Material.Neon)
@@ -105,7 +106,7 @@ air.Color, air.Decay = Color.arenaAir, Color.arenaAirDecay
 task.wait(0.6)
 
 -- Floor and glowing grid
-solidBlock(Vector3.new(HALF * 2, 2, HALF * 2), CFrame.new(0, -1, 0), FLOOR_GREY, Enum.Material.Concrete)
+solidBlock(Vector3.new(HALF * 2, 2, HALF * 2), CFrame.new(0, -1, 0), FLOOR_GREY, Enum.Material.CeramicTiles)
 for i = -5, 5 do
 	local color = if i == 0 then PINK else Color.arenaGrid
 	neon(Vector3.new(HALF * 2, 0.06, 0.35), CFrame.new(0, 0.02, i * 20), color)
@@ -116,7 +117,7 @@ end
 -- Walls, with an invisible barrier above so nobody can jump out
 for i = 0, 3 do
 	local side = CFrame.Angles(0, math.rad(90 * i), 0)
-	solidBlock(Vector3.new(HALF * 2 + 8, 36, 4), side * CFrame.new(0, 18, -HALF - 2), WALL_GREY)
+	solidBlock(Vector3.new(HALF * 2 + 8, 36, 4), side * CFrame.new(0, 18, -HALF - 2), WALL_GREY, Enum.Material.Brick)
 	local barrier = solidBlock(Vector3.new(HALF * 2 + 8, 110, 4), side * CFrame.new(0, 91, -HALF - 2))
 	barrier.Transparency = 1
 	barrier.Name = "Barrier"
@@ -128,11 +129,11 @@ end
 
 -- Centre tower: platform, legs, two ramps, floating crystal
 local deck = Vector3.new(44, 2, 44)
-solidBlock(deck, CFrame.new(0, 15, 0))
+solidBlock(deck, CFrame.new(0, 15, 0), nil, Enum.Material.Concrete)
 trim(deck, CFrame.new(0, 15, 0), PINK)
 for _, x in { -18, 18 } do
 	for _, z in { -18, 18 } do
-		solidBlock(Vector3.new(5, 14, 5), CFrame.new(x, 7, z))
+		solidBlock(Vector3.new(5, 14, 5), CFrame.new(x, 7, z), nil, Enum.Material.Limestone)
 		neon(Vector3.new(5.3, 0.5, 5.3), CFrame.new(x, 7, z), CYAN)
 	end
 end
@@ -144,7 +145,7 @@ for i = 0, 1 do
 	local pitch = math.atan2(rise, run)
 	-- The surface runs from the deck edge (y = 16, z = 22) down to the floor (z = 56).
 	local cf = side * CFrame.new(0, rise / 2, 22 + run / 2) * CFrame.Angles(pitch, 0, 0) * CFrame.new(0, -0.5, 0)
-	solidBlock(Vector3.new(14, 1, length + 0.6), cf)
+	solidBlock(Vector3.new(14, 1, length + 0.6), cf, nil, Enum.Material.WoodPlanks)
 	for _, x in { -7, 7 } do
 		neon(Vector3.new(0.4, 0.5, length), cf * CFrame.new(x, 0.5, 0), GOLD)
 	end
@@ -190,17 +191,17 @@ for i = 0, 3 do
 	for _, c in COVER do
 		local size, at, yaw = c[1] :: Vector3, c[2] :: Vector3, c[3] :: number
 		local cf = turn * CFrame.new(at + Vector3.new(0, size.Y / 2, 0)) * CFrame.Angles(0, math.rad(yaw), 0)
-		solidBlock(size, cf)
+		solidBlock(size, cf, nil, if size.X == size.Z then Enum.Material.CorrodedMetal else nil) -- square ones are rusty crates
 		trim(size, cf, color)
 		task.wait(0.05)
 	end
 	local top = Vector3.new(30, 2, 30)
 	local topCf = turn * CFrame.new(80, 11, 80)
-	solidBlock(top, topCf)
+	solidBlock(top, topCf, nil, Enum.Material.Concrete)
 	trim(top, topCf, color)
 	for _, x in { -12, 12 } do
 		for _, z in { -12, 12 } do
-			solidBlock(Vector3.new(3, 10, 3), turn * CFrame.new(80 + x, 5, 80 + z))
+			solidBlock(Vector3.new(3, 10, 3), turn * CFrame.new(80 + x, 5, 80 + z), nil, Enum.Material.Limestone)
 		end
 	end
 	local rail = Vector3.new(14, 4, 2)
