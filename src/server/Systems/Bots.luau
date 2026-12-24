@@ -7,8 +7,11 @@ local Combat = require(script.Parent.Combat)
 type Fighter = Fighters.Fighter
 
 local RUN = "rbxassetid://913376220"
-local NAMES = { "霓虹貓", "電光俠", "爆爆", "小黑洞", "彩虹哥", "雷霆" }
+local NAMES = { "霓虹貓", "電光俠", "爆爆", "小黑洞", "彩虹哥", "雷霆", "星塵", "鐵鎚" }
 local THINK = 0.15
+local REACH = Config.ArenaHalf - 6
+local UP_CLOSE = { "Dragon", "Dragon", "Saw" }
+local FAR_AWAY = { "BlackHole", "Rainbow", "Rocket", "Rocket", "Orbital", "Saw" }
 
 local Bots = {}
 local count = 0
@@ -25,6 +28,20 @@ local function findTarget(f: Fighter): Fighter?
 		end
 	end
 	return best
+end
+
+-- Mostly towards somebody, so fights keep finding each other in a big arena; otherwise anywhere.
+local function wander(f: Fighter): Vector3
+	local others = {}
+	for _, other in Fighters.all() do
+		if other ~= f and other.alive and other.root then
+			table.insert(others, other.root.Position)
+		end
+	end
+	if #others > 0 and math.random() < 0.7 then
+		return others[math.random(#others)]
+	end
+	return Vector3.new(math.random(-REACH, REACH), 3, math.random(-REACH, REACH))
 end
 
 local function playRun(f: Fighter): AnimationTrack?
@@ -76,9 +93,10 @@ local function live(f: Fighter)
 			stuck = 0
 			local angle = math.random() * math.pi * 2
 			local spin = Vector3.new(math.cos(angle), 0, math.sin(angle))
-			goal = if target and target.root then target.root.Position + spin * 28 else spin * math.random(25, 95)
-			goal = Vector3.new(math.clamp(goal.X, -104, 104), 3, math.clamp(goal.Z, -104, 104))
-			goalUntil = now + math.random() * 1.6 + 0.9
+			local fighting = target ~= nil and target.root ~= nil
+			goal = if target and target.root then target.root.Position + spin * 28 else wander(f)
+			goal = Vector3.new(math.clamp(goal.X, -REACH, REACH), 3, math.clamp(goal.Z, -REACH, REACH))
+			goalUntil = now + (math.random() * 1.6 + 0.9) * (if fighting then 1 else 2.5)
 			if math.random() < 0.2 then
 				humanoid.Jump = true
 			end
@@ -98,7 +116,11 @@ local function live(f: Fighter)
 		local direction = toTarget.Unit
 		if now > nextSpecial then
 			nextSpecial = now + math.random(7, 14)
-			local pick = if toTarget.Magnitude < 32 then "Dragon" elseif math.random() < 0.6 then "BlackHole" else "Rainbow"
+			local choices = if toTarget.Magnitude < 32 then UP_CLOSE else FAR_AWAY
+			local pick = choices[math.random(#choices)]
+			if pick == "Rocket" or pick == "Orbital" then -- these want the ground at the target's feet
+				direction = (toTarget - Vector3.new(0, 3, 0)).Unit
+			end
 			Fighters.equip(f, pick)
 			Combat.fire(f, pick, origin, direction, nil, false, Config.Bot.damageScale)
 			seenAt = now + 0.4

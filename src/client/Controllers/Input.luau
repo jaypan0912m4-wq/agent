@@ -13,6 +13,10 @@ local BINDINGS: { [string]: { Enum.KeyCode } } = {
 	Slot2 = { Key.Two },
 	Slot3 = { Key.Three },
 	Slot4 = { Key.Four },
+	Slot5 = { Key.Five },
+	Slot6 = { Key.Six },
+	Slot7 = { Key.Seven },
+	Slot8 = { Key.Eight },
 	Effects = { Key.P },
 	Music = { Key.M },
 }

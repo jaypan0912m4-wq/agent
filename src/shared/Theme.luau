@@ -32,6 +32,14 @@ Theme.Color = {
 	weaponBlackHoleAccent = rgb(255, 90, 230),
 	weaponRainbow = rgb(255, 60, 160),
 	weaponRainbowAccent = rgb(255, 255, 255),
+	weaponFrost = rgb(120, 225, 255), -- also the "you are frozen" message
+	weaponFrostAccent = rgb(255, 255, 255),
+	weaponRocket = rgb(255, 80, 40),
+	weaponRocketAccent = rgb(255, 200, 40),
+	weaponSaw = rgb(190, 255, 40),
+	weaponSawAccent = rgb(255, 235, 60),
+	weaponOrbital = rgb(90, 140, 255),
+	weaponOrbitalAccent = rgb(255, 255, 255),
 
 	-- What the gun models are made of
 	gunDark = rgb(84, 88, 112),
@@ -45,6 +53,11 @@ Theme.Color = {
 	gunRedScale = rgb(170, 28, 24), -- dragon shoulder scales
 	gunEye = rgb(255, 255, 90),
 	gunRainbowCore = rgb(255, 90, 190),
+	gunIce = rgb(90, 200, 255), -- frost gun crystals
+	gunFrost = rgb(150, 205, 240), -- frost gun body
+	gunLime = rgb(130, 255, 20), -- saw teeth
+	gunHazard = rgb(40, 40, 52), -- dark stripes on the saw
+	gunSolar = rgb(40, 70, 210), -- satellite wings and planet
 	-- Deeper than they look in play: neon and the bright exposure push these towards yellow and pink.
 	gunFire = rgb(255, 60, 5),
 	gunPurple = rgb(100, 25, 255),
@@ -56,6 +69,12 @@ Theme.Color = {
 	fxOrbHalo = rgb(190, 70, 255),
 	fxOrbTrail = rgb(150, 40, 255),
 	fxHoleHalo = rgb(200, 80, 255),
+	fxIce = rgb(90, 200, 255), -- ice shards and the block around someone frozen
+	fxRocketHull = rgb(230, 60, 40),
+	fxRocketNose = rgb(255, 190, 40),
+	fxRocketFlame = rgb(255, 90, 10),
+	fxSawBlade = rgb(190, 195, 215),
+	fxSawGlow = rgb(150, 255, 30),
 	fxHeadshot = rgb(255, 220, 40),
 	fxRageTint = rgb(255, 215, 235),
 

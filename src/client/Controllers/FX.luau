@@ -2,14 +2,15 @@
 -- Everything that flashes, explodes or shakes. Nothing here affects the outcome of a fight.
 local Debris = game:GetService("Debris")
 local Lighting = game:GetService("Lighting")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage.Shared.Config)
 local Theme = require(ReplicatedStorage.Shared.Theme)
 local Input = require(script.Parent.Input)
 
 local Color = Theme.Color
-local WHITE = Color.white
+local WHITE, ICE, FLAME, LIME = Color.white, Color.fxIce, Color.fxRocketFlame, Color.fxSawGlow
 local BASE_FOV = 88
 local LEVELS = { { "全開", 1, 1 }, { "普通", 0.55, 0.5 }, { "低（不晃動）", 0.25, 0 } }
 
@@ -224,33 +225,130 @@ function FX.explosion(at: Vector3, color: Color3?, radius: number)
 	FX.shake(math.clamp(1.6 - distance / 60, 0, 1.4))
 end
 
--- The flying shot: a black ball inside a purple halo.
-function FX.orb(from: Vector3, velocity: Vector3): () -> ()
-	local core = glow(Vector3.one * 2.4, CFrame.new(from), Color.black, Enum.PartType.Ball)
-	core.Material = Enum.Material.SmoothPlastic
-	local halo = glow(Vector3.one * 4, CFrame.new(from), Color.fxOrbHalo, Enum.PartType.Ball)
-	halo.Material = Enum.Material.ForceField
+-- What each flying shot is made of, as parts placed around its centre and facing along -Z.
+local FLYING: { [string]: { trail: Color3, width: number, spin: Vector3, build: () -> { [BasePart]: CFrame } } } = {
+	BlackHole = {
+		trail = Color.fxOrbTrail,
+		width = 1.6,
+		spin = Vector3.zero,
+		build = function()
+			local core = glow(Vector3.one * 2.4, CFrame.identity, Color.black, Enum.PartType.Ball)
+			core.Material = Enum.Material.SmoothPlastic
+			local halo = glow(Vector3.one * 4, CFrame.identity, Color.fxOrbHalo, Enum.PartType.Ball)
+			halo.Material = Enum.Material.ForceField
+			return { [core] = CFrame.identity, [halo] = CFrame.identity }
+		end,
+	},
+	Rocket = {
+		trail = FLAME,
+		width = 1.3,
+		spin = Vector3.new(0, 0, 9),
+		build = function()
+			local hull = glow(Vector3.new(0.9, 0.9, 2.6), CFrame.identity, Color.fxRocketHull)
+			hull.Material = Enum.Material.DiamondPlate
+			local parts: { [BasePart]: CFrame } = { [hull] = CFrame.identity }
+			parts[glow(Vector3.one * 1.1, CFrame.identity, Color.fxRocketNose, Enum.PartType.Ball)] = CFrame.new(0, 0, -1.5)
+			parts[glow(Vector3.new(0.6, 0.6, 2.4), CFrame.identity, FLAME)] = CFrame.new(0, 0, 2.2)
+			for k = 0, 3 do
+				parts[glow(Vector3.new(0.12, 1, 0.8), CFrame.identity, WHITE)] = CFrame.Angles(0, 0, math.pi / 2 * k) * CFrame.new(0, 0.8, 1)
+			end
+			return parts
+		end,
+	},
+	Saw = {
+		trail = LIME,
+		width = 0.6,
+		spin = Vector3.new(0, 32, 0),
+		build = function()
+			local disc = glow(Vector3.new(0.25, 3.6, 3.6), CFrame.identity, Color.fxSawBlade, Enum.PartType.Cylinder)
+			disc.Material = Enum.Material.Metal
+			local parts: { [BasePart]: CFrame } = { [disc] = CFrame.Angles(0, 0, math.pi / 2) }
+			for k = 0, 7 do
+				parts[glow(Vector3.new(0.6, 0.2, 0.9), CFrame.identity, LIME)] = CFrame.Angles(0, math.pi / 4 * k, 0) * CFrame.new(0, 0, -1.95)
+			end
+			return parts
+		end,
+	},
+}
+
+-- Sends a shot on its way. Returns the function that removes it.
+function FX.fly(kind: string, from: Vector3, velocity: Vector3): () -> ()
+	local look = FLYING[kind]
+	local parts = look.build()
+	local facing = CFrame.lookAt(Vector3.zero, velocity)
 	local born, lastTrail = os.clock(), 0
+	local lasts = (Config :: any)[kind].life + 0.2
 	local connection: RBXScriptConnection
 	local function stop()
 		connection:Disconnect()
-		core:Destroy()
-		halo:Destroy()
+		for part in parts do
+			part:Destroy()
+		end
 	end
-	connection = RunService.RenderStepped:Connect(function()
+	local function step()
 		local age = os.clock() - born
-		if age > 3.2 then
+		if age > lasts then
 			stop()
 			return
 		end
-		local cf = CFrame.new(from + velocity * age)
-		core.CFrame, halo.CFrame = cf, cf
+		local at = from + velocity * age
+		local spin = look.spin * age
+		local cf = CFrame.new(at) * facing * CFrame.Angles(spin.X, spin.Y, spin.Z)
+		for part, offset in parts do
+			part.CFrame = cf * offset
+		end
 		if os.clock() - lastTrail > 0.03 / amount() then
 			lastTrail = os.clock()
-			FX.ball(cf.Position, Color.fxOrbTrail, 1.6, 0.35)
+			FX.ball(at, look.trail, look.width, 0.35)
 		end
-	end)
+	end
+	connection = RunService.RenderStepped:Connect(step)
+	step()
 	return stop
+end
+
+function FX.frost(from: Vector3, to: Vector3)
+	rod(from, to, 0.16, ICE, 0.14)
+	rod(from, to, 0.05, WHITE, 0.2)
+	FX.ball(to, ICE, 0.8, 0.18)
+	FX.chunks(to, ICE, 2, 10)
+end
+
+-- A block of ice around someone, until it shatters.
+function FX.ice(at: Vector3, seconds: number)
+	local block = glow(Vector3.new(4.6, 7, 4.6), CFrame.new(at) * CFrame.Angles(0, math.random() * 3, 0), ICE)
+	block.Material = Enum.Material.Ice
+	block.Transparency = 0.35
+	FX.ring(at - Vector3.new(0, 2.5, 0), WHITE, 7, 0.4)
+	task.delay(seconds, function()
+		block:Destroy()
+		FX.chunks(at, ICE, 26, 26)
+		FX.ball(at, WHITE, 4, 0.25)
+	end)
+end
+
+-- A warning that closes in on the spot, then a beam from the sky.
+function FX.strike(at: Vector3, seconds: number)
+	local color, radius = Config.Weapons.Orbital.color, Config.Orbital.radius
+	local upright = CFrame.new(at) * CFrame.Angles(0, 0, math.pi / 2)
+	local closing = TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	for i, width in { radius * 2, radius } do
+		local disc = glow(Vector3.new(0.15 * i, width, width), upright, if i == 1 then color else WHITE, Enum.PartType.Cylinder)
+		disc.Transparency = 0.65
+		TweenService:Create(disc, closing, { Size = Vector3.new(0.15 * i, 1, 1), Transparency = 0.1 }):Play()
+		Debris:AddItem(disc, seconds)
+	end
+	local thread = glow(Vector3.new(0.3, 240, 0.3), CFrame.new(at + Vector3.new(0, 120, 0)), color)
+	TweenService:Create(thread, closing, { Size = Vector3.new(1, 240, 1) }):Play()
+	Debris:AddItem(thread, seconds)
+	task.delay(seconds, function()
+		for i, width in { radius * 1.3, radius * 0.7 } do
+			local beam = glow(Vector3.new(240, width, width), upright * CFrame.new(120, 0, 0), if i == 1 then color else WHITE, Enum.PartType.Cylinder)
+			beam.Transparency = if i == 1 then 0.35 else 0
+			fade(beam, 0.75, { Size = Vector3.new(240, 0.2, 0.2) })
+		end
+		FX.explosion(at, color, radius)
+	end)
 end
 
 -- The hole itself: matter spirals in until it bursts.

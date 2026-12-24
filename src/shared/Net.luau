@@ -6,7 +6,7 @@ local RELIABLE = {
 	-- client -> server
 	"Shoot", "Charge", "Reload", "Equip", "Rage",
 	-- server -> client
-	"Hit", "Hurt", "Kill", "Push", "Projectile", "Hole", "Boom", "Ammo",
+	"Hit", "Hurt", "Kill", "Push", "Projectile", "Land", "Boom", "Strike", "Freeze", "Ammo",
 }
 local UNRELIABLE = { "Shot" }
 

@@ -8,6 +8,7 @@ export type Gun = { model: Model, pieces: { Piece }, muzzle: CFrame }
 local DARK = Color.gunDark
 local STEEL = Color.gunSteel
 local BLACK = Color.black
+local WHITE = Color.white
 local PEARL = Color.gunPearl
 local BONE = Color.gunBone
 local GOLD = Color.gunGold
@@ -16,6 +17,10 @@ local RED = Color.gunRed
 local STONE = Color.gunStone
 local FIRE = Color.gunFire
 local PURPLE = Color.gunPurple
+local ICE = Color.gunIce
+local FROST = Color.gunFrost
+local LIME = Color.gunLime
+local SOLAR = Color.gunSolar
 
 -- The material is a name from Enum.Material. These show a pattern even on a part this small.
 type Add = (size: Vector3, offset: CFrame, color: Color3, material: string?, spin: number?, ball: boolean?) -> ()
@@ -168,6 +173,108 @@ local BUILD: { [string]: (add: Add) -> CFrame } = {
 			add(v(0.06, 0.5, 1.3), at(x * 0.45, 0.5, -0.2) * turn(-0.3, 0, -x * 0.7), Color.weaponRainbow, "Neon")
 		end
 		return at(0, 0.2, -4.6)
+	end,
+	-- Crystals growing out of frosted metal
+	Frost = function(add)
+		add(v(0.5, 0.55, 2), at(0, 0.1, -0.5), FROST, "Slate")
+		backPlate(add, 0.1, 0.5, 0.5, 0.55, FROST, ICE)
+		grip(add, -0.45, 0)
+		add(v(0.36, 0.7, 0.5), at(0, -0.42, -1), ICE, "Glacier") -- a tank of cold
+		for _, z in { 0.2, -1.4 } do
+			add(v(0.57, 0.62, 0.12), at(0, 0.1, z), DARK)
+		end
+		for _, x in { -0.26, 0.26 } do -- a snowflake on each side
+			for k = 0, 2 do
+				add(v(0.04, 0.44, 0.05), at(x, 0.1, -0.55) * turn(math.pi / 3 * k, 0, 0), WHITE, "Neon")
+			end
+		end
+		add(v(0.26, 0.26, 1.9), at(0, 0.2, -2.3), FROST, "Glacier")
+		for i = 0, 9 do -- crystals twisting along the barrel
+			add(v(0.13, 0.4 + i % 3 * 0.16, 0.13), at(0, 0.2, -1.5 - i * 0.17) * turn(0, 0, i * 2.2) * at(0, 0.28, 0) * turn(-0.5, 0, 0), ICE, if i % 2 == 0 then "Neon" else "Ice")
+		end
+		for k = 0, 5 do -- spinning star at the tip
+			add(v(0.07, 0.55, 0.07), at(0, 0.2, -3.2) * turn(0, 0, math.pi / 3 * k) * at(0, 0.3, 0), if k % 2 == 0 then WHITE else ICE, "Neon", 8)
+		end
+		return at(0, 0.2, -3.5)
+	end,
+	-- A star-shaped launch tube with warning stripes and a meteor waiting inside
+	Rocket = function(add)
+		for i = 0, 1 do
+			add(v(0.76, 0.76, 2.5), at(0, 0.2, -0.85) * turn(0, 0, math.pi / 4 * i), STEEL, "DiamondPlate")
+		end
+		backPlate(add, 0.2, 0.44, 0.8, 0.8, DARK, FIRE)
+		grip(add, -0.55, 0)
+		for i = 0, 4 do
+			add(v(0.8, 0.8, 0.14), at(0, 0.2, 0.15 - i * 0.48), if i % 2 == 0 then GOLD else RED, "Slate")
+		end
+		add(v(0.62, 0.62, 0.62), at(0, 0.2, -2.15), FIRE, "Neon", nil, true)
+		for k = 0, 7 do -- crown around the mouth
+			add(v(0.3, 0.14, 0.34), at(0, 0.2, -2.2) * turn(0, 0, math.pi / 4 * k) * at(0, 0.58, 0) * turn(0.4, 0, 0), if k % 2 == 0 then GOLD else FIRE, "Neon", 4)
+		end
+		for _, x in { -1, 1 } do
+			add(v(0.07, 0.5, 0.8), at(x * 0.56, 0.5, 0) * turn(-0.4, 0, -x * 0.7), FIRE, "Neon") -- tail fins
+			add(v(0.14, 0.14, 1.1), at(x * 0.52, -0.05, -1), DARK) -- side rails
+			for i = 0, 2 do -- spare shells
+				add(v(0.16, 0.16, 0.3), at(x * 0.6, 0.12, -0.65 - i * 0.36), GOLD, "Neon")
+			end
+		end
+		add(v(0.12, 0.2, 0.5), at(0, 0.84, -0.6), DARK) -- sight
+		add(v(0.05, 0.05, 0.52), at(0, 0.95, -0.6), RED, "Neon")
+		return at(0, 0.2, -2.6)
+	end,
+	-- Hazard paint and a blade that never stops
+	Saw = function(add)
+		add(v(0.6, 0.6, 1.8), at(0, 0.1, -0.4), GOLD, "DiamondPlate")
+		backPlate(add, 0.1, 0.54, 0.6, 0.6, DARK, LIME)
+		grip(add, -0.45, 0.1)
+		for _, x in { -1, 1 } do
+			for i = 0, 3 do -- hazard stripes
+				add(v(0.04, 0.58, 0.16), at(x * 0.305, 0.1, 0.3 - i * 0.42) * turn(0.5, 0, 0), Color.gunHazard, "Slate")
+			end
+			add(v(0.14, 0.16, 1.5), at(x * 0.36, 0.2, -1.7), STEEL, "DiamondPlate") -- fork
+			add(v(0.05, 0.05, 1.5), at(x * 0.45, 0.2, -1.7), LIME, "Neon")
+		end
+		add(v(0.4, 0.3, 0.8), at(0, 0.52, -0.4), DARK, "DiamondPlate") -- engine
+		for i = 0, 2 do -- exhausts
+			add(v(0.12, 0.34, 0.12), at(0, 0.76, -0.15 - i * 0.25) * turn(-0.4, 0, 0), STEEL, "CorrodedMetal")
+		end
+		for k = 0, 2 do -- blade
+			add(v(1.05, 1.05, 0.07), at(0, 0.2, -2.2) * turn(0, 0, math.pi / 6 * k), STEEL, "DiamondPlate", 16)
+		end
+		for k = 0, 9 do
+			add(v(0.14, 0.32, 0.09), at(0, 0.2, -2.2) * turn(0, 0, math.pi / 5 * k) * at(0, 0.8, 0) * turn(0, 0, 0.6), LIME, "Neon", 16)
+		end
+		add(v(0.34, 0.34, 0.34), at(0, 0.2, -2.25), LIME, "Neon", nil, true)
+		return at(0, 0.2, -2.6)
+	end,
+	-- A satellite: solar wings, gold foil and a tiny planet to aim at
+	Orbital = function(add)
+		add(v(0.5, 0.6, 1.7), at(0, 0.1, -0.35), PEARL, "DiamondPlate")
+		backPlate(add, 0.1, 0.54, 0.5, 0.6, DARK, SOLAR)
+		grip(add, -0.5, 0.1)
+		for _, z in { 0.25, -0.95 } do
+			add(v(0.56, 0.66, 0.14), at(0, 0.1, z), GOLD, "Foil")
+		end
+		for _, x in { -1, 1 } do
+			local wing = at(x * 0.6, 0.3, -0.4) * turn(0, 0, x * 0.35)
+			add(v(0.72, 0.04, 0.95), wing, SOLAR, "CeramicTiles")
+			for i = -1, 1 do -- cells
+				add(v(0.72, 0.05, 0.03), wing * at(0, 0.01, i * 0.31), CYAN, "Neon")
+			end
+			add(v(0.04, 0.07, 0.99), wing * at(x * 0.36, 0, 0), GOLD)
+			add(v(0.04, 0.34, 0.04), at(x * 0.12, 0.55, 0.1) * turn(0, 0, -x * 0.3), STEEL) -- aerials
+			add(v(0.09, 0.09, 0.09), at(x * 0.17, 0.73, 0.1), RED, "Neon", nil, true)
+		end
+		add(v(0.22, 0.22, 1.2), at(0, 0.2, -1.6), STEEL, "DiamondPlate")
+		add(v(0.8, 0.8, 0.8), at(0, 0.2, -2.6), SOLAR, "ForceField", nil, true)
+		add(v(0.46, 0.46, 0.46), at(0, 0.2, -2.6), CYAN, "Neon", nil, true)
+		for k = 0, 7 do -- orbit
+			add(v(0.34, 0.06, 0.06), at(0, 0.2, -2.6) * turn(0, 0, math.pi / 4 * k) * at(0, 0.62, 0), if k % 2 == 0 then WHITE else SOLAR, "Neon", 5)
+		end
+		for k = 0, 2 do -- claws holding the planet
+			add(v(0.12, 0.12, 1.3), at(0, 0.2, -2.3) * turn(0, 0, math.pi * 2 / 3 * k) * at(0, 0.5, 0) * turn(-0.12, 0, 0), GOLD, "Foil")
+		end
+		return at(0, 0.2, -3.2)
 	end,
 }
 

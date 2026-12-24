@@ -135,14 +135,14 @@ function Hud.start()
 	local dash = bar(root, UDim2.new(0, 30, 1, -20), UDim2.fromOffset(330, 6), CYAN)
 
 	-- Ammo and weapons, bottom right
-	local ammo = label(root, 64, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -30, 1, -84), Size = UDim2.fromOffset(400, 66), TextXAlignment = Enum.TextXAlignment.Right })
-	local weaponName = label(root, 28, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -30, 1, -152), Size = UDim2.fromOffset(400, 32), TextXAlignment = Enum.TextXAlignment.Right })
-	local slots = {}
+	local ammo = label(root, 64, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -30, 1, -140), Size = UDim2.fromOffset(400, 66), TextXAlignment = Enum.TextXAlignment.Right })
+	local weaponName = label(root, 28, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -30, 1, -208), Size = UDim2.fromOffset(400, 32), TextXAlignment = Enum.TextXAlignment.Right })
+	local slots = {} -- two rows of four
 	for i, id in Config.Order do
 		local weapon = Config.Weapons[id]
 		local slot = make("TextButton", root, {
 			AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, -30 - (#Config.Order - i) * 122, 1, -24),
+			Position = UDim2.new(1, -30 - (3 - (i - 1) % 4) * 122, 1, if i <= 4 then -80 else -24),
 			Size = UDim2.fromOffset(114, 50),
 			BackgroundColor3 = PANEL,
 			BackgroundTransparency = 0.1,
@@ -222,6 +222,10 @@ function Hud.start()
 				shoutOut(STREAK[info.streak], PINK)
 			end
 		end
+	end
+
+	Combat.onFrozen = function(seconds)
+		pop(kill, "被凍住了！", Color.weaponFrost, seconds)
 	end
 
 	-- Touch buttons
@@ -348,7 +352,7 @@ function Hud.start()
 		if phase == "Ended" then
 			resultText.Text = `冠軍：{ReplicatedStorage:GetAttribute("Winner") or ""}\n{math.ceil(left)} 秒後開始下一場`
 		end
-		tips.Text = `1-4 換武器   R 裝彈   Shift 衝刺   空中再按 Space 二段跳   P 特效：{FX.levelName()}   M 音樂：{if Sounds.musicOn() then "開" else "關"}`
+		tips.Text = `1-8 換武器   R 裝彈   Shift 衝刺   空中再按 Space 二段跳   P 特效：{FX.levelName()}   M 音樂：{if Sounds.musicOn() then "開" else "關"}`
 
 		if now > boardAt then
 			boardAt = now + 0.25

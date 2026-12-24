@@ -3,7 +3,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
-local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
 
 export type Fighter = {
 	id: string,
@@ -19,6 +18,9 @@ export type Fighter = {
 	nextFire: { [string]: number },
 	reloadDone: { [string]: number },
 	chargedAt: number,
+	chill: number, -- ice shards taken in a row
+	chilledAt: number,
+	thawsAt: number,
 	lastKill: number,
 	multi: number,
 	info: Configuration,
@@ -62,6 +64,7 @@ function Fighters.add(id: string, name: string, player: Player?): Fighter
 	info.Name = id
 	info:SetAttribute("DisplayName", name)
 	info:SetAttribute("Bot", player == nil)
+	info:SetAttribute("Weapon", "Thunder")
 	local f: Fighter = {
 		id = id,
 		name = name,
@@ -76,6 +79,9 @@ function Fighters.add(id: string, name: string, player: Player?): Fighter
 		nextFire = {},
 		reloadDone = {},
 		chargedAt = 0,
+		chill = 0,
+		chilledAt = 0,
+		thawsAt = 0,
 		lastKill = 0,
 		multi = 0,
 		info = info,
@@ -112,37 +118,32 @@ function Fighters.stat(f: Fighter, name: string, change: number, max: number?): 
 	return value
 end
 
--- The gun other players see in this fighter's hand.
+-- Only the name travels. Each client puts the gun in the hand itself (client Rivals): a gun is about
+-- fifty parts, and sending those on every swap was most of what the server replicated.
 function Fighters.equip(f: Fighter, weapon: string)
 	f.weapon = weapon
-	local character = f.character
-	local hand = character and character:FindFirstChild("RightHand")
-	if not character or not hand or not hand:IsA("BasePart") then
-		return
-	end
-	local old = character:FindFirstChild("HeldGun")
-	if old then
-		old:Destroy()
-	end
-	local gun = WeaponModels.build(weapon)
-	gun.model.Name = "HeldGun"
-	local grip = hand.CFrame * CFrame.new(0, -0.2, -0.3) * CFrame.Angles(-math.pi / 2, 0, 0)
-	for _, piece in gun.pieces do
-		piece.part.CFrame = grip * piece.offset
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = hand
-		weld.Part1 = piece.part
-		weld.Parent = piece.part
-	end
-	gun.model.Parent = character
+	f.info:SetAttribute("Weapon", weapon)
 end
 
--- The spawn point farthest from every living opponent.
+-- Holds the fighter in place for a moment. They can still aim and shoot.
+function Fighters.freeze(f: Fighter, seconds: number)
+	local humanoid = f.humanoid
+	if not humanoid then
+		return
+	end
+	local speed, jump = humanoid.WalkSpeed, humanoid.JumpHeight
+	humanoid.WalkSpeed, humanoid.JumpHeight = 0, 0
+	task.delay(seconds, function()
+		humanoid.WalkSpeed, humanoid.JumpHeight = speed, jump
+	end)
+end
+
+-- A spawn point well away from every living opponent, but not so far that finding a fight takes long.
 local function pickSpawn(f: Fighter): CFrame
 	local best, bestScore = CFrame.new(0, 25, 0), -1
 	for _, point in (workspace :: any).Arena.Spawns:GetChildren() do
 		local spot = (point :: BasePart).CFrame
-		local nearest = 400
+		local nearest = 100
 		for _, other in all do
 			if other ~= f and other.alive and other.root then
 				nearest = math.min(nearest, (other.root.Position - spot.Position).Magnitude)
@@ -209,12 +210,12 @@ function Fighters.spawn(f: Fighter): boolean
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	f.character, f.humanoid, f.root = character, humanoid, root
 	f.shieldUntil = os.clock() + Config.Match.spawnShield
+	f.chill, f.thawsAt = 0, 0
 	Fighters.refill(f)
 	f.alive = true
 	if not f.player then
 		root:SetNetworkOwner(nil)
 	end
-	Fighters.equip(f, f.weapon)
 
 	local bubble = Instance.new("ForceField")
 	bubble.Parent = character
@@ -244,10 +245,6 @@ function Fighters.hide(f: Fighter)
 		elseif item:IsA("Decal") then
 			item.Transparency = 1
 		end
-	end
-	local gun = character:FindFirstChild("HeldGun")
-	if gun then
-		gun:Destroy()
 	end
 end
 

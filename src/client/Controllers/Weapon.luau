@@ -125,12 +125,16 @@ local function shoot(id: string)
 	end
 	local direction = FX.aim.LookVector
 	local from = muzzle()
-	if id == "Thunder" then
+	if id == "Thunder" or id == "Frost" then
 		local finish, model, head = look(weapon.range, direction)
 		Net.get("Shoot"):FireServer(id, FX.aim.Position, direction, if model then model:GetAttribute("FighterId") else nil, head)
-		FX.lightning(from, finish, weapon.color, 0.22)
-		FX.lightning(from, finish, weapon.accent, 0.1)
-		FX.ball(finish, weapon.color, 0.9, 0.15)
+		if id == "Frost" then
+			FX.frost(from, finish)
+		else
+			FX.lightning(from, finish, weapon.color, 0.22)
+			FX.lightning(from, finish, weapon.accent, 0.1)
+			FX.ball(finish, weapon.color, 0.9, 0.15)
+		end
 		FX.ball(from, weapon.accent, 0.35, 0.06)
 	else
 		Net.get("Shoot"):FireServer(id, FX.aim.Position, direction)

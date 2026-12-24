@@ -14,6 +14,7 @@ local Sounds = require(script.Parent.Sounds)
 local player = Players.LocalPlayer
 local Movement = {}
 Movement.dashReadyAt = 0
+Movement.frozenUntil = 0
 
 local dashUntil, dashWay = 0, Vector3.zero
 local usedDouble, leftGround, lastRequest, padReady = false, 0, 0, 0
@@ -38,7 +39,7 @@ end
 
 local function dash()
 	local humanoid, root = Movement.body()
-	if not humanoid or not root or os.clock() < Movement.dashReadyAt then
+	if not humanoid or not root or os.clock() < math.max(Movement.dashReadyAt, Movement.frozenUntil) then
 		return
 	end
 	local way = humanoid.MoveDirection
@@ -65,7 +66,7 @@ local function jumpRequested()
 	local fresh = now - lastRequest > 0.08 -- the request repeats while the key is held
 	lastRequest = now
 	local humanoid, root = Movement.body()
-	if not fresh or not humanoid or not root or usedDouble then
+	if not fresh or not humanoid or not root or usedDouble or now < Movement.frozenUntil then
 		return
 	end
 	if humanoid.FloorMaterial == Enum.Material.Air and now - leftGround > 0.12 then
@@ -99,7 +100,7 @@ local function step()
 			root.AssemblyLinearVelocity = root.AssemblyLinearVelocity:Lerp(toHole.Unit * Config.BlackHole.pullSpeed, 0.35)
 		end
 	end
-	if now > padReady then
+	if now > padReady and now > Movement.frozenUntil then
 		for _, pad in (workspace :: any).Arena.JumpPads:GetChildren() do
 			local offset = root.Position - pad.Position
 			if math.abs(offset.X) < 4.5 and math.abs(offset.Z) < 4.5 and offset.Y > 0 and offset.Y < 5 then
