@@ -168,7 +168,8 @@ function Hud.start()
 		local row = label(board, 20, { Size = UDim2.new(1, 0, 0, 27), LayoutOrder = i, Font = Font.bold, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Visible = false })
 		rows[i] = { name = row, score = label(row, 20, { Size = UDim2.fromScale(1, 1), Font = Font.heavy, TextXAlignment = Enum.TextXAlignment.Right }) }
 	end
-	local tips = label(root, 16, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(900, 22), Font = Font.bold, TextTransparency = 0.25 })
+	-- Above the health number: the gap between the health bar and the weapon slots is narrower than this line.
+	local tips = label(root, 16, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 30, 1, -146), Size = UDim2.fromOffset(600, 22), Font = Font.bold, TextXAlignment = Enum.TextXAlignment.Left, TextTransparency = 0.25 })
 
 	-- Kill feed, top right
 	local feed = make("Frame", root, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -30, 0, 70), Size = UDim2.fromOffset(460, 300), BackgroundTransparency = 1 })
