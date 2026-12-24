@@ -21,7 +21,7 @@ Theme.Color = {
 	dangerFeed = rgb(255, 90, 110), -- your death in the kill feed
 	dangerNumber = rgb(255, 60, 90), -- damage number of the killing hit
 	dangerOutline = rgb(255, 50, 80), -- outline around opponents
-	dangerFlash = rgb(255, 0, 40), -- whole screen when hurt
+	dangerFlash = rgb(255, 0, 40), -- screen edges when hurt
 
 	-- Each weapon's colour and accent, used by Config.Weapons
 	weaponThunder = rgb(0, 229, 255),
@@ -34,7 +34,7 @@ Theme.Color = {
 	weaponRainbowAccent = rgb(255, 255, 255),
 
 	-- What the gun models are made of
-	gunDark = rgb(38, 34, 60),
+	gunDark = rgb(84, 88, 112),
 	gunPearl = rgb(170, 165, 200),
 	gunGold = rgb(255, 196, 40),
 	gunRed = rgb(190, 30, 24),
@@ -52,13 +52,15 @@ Theme.Color = {
 	fxRageTint = rgb(255, 215, 235),
 
 	-- The arena, which also uses white, cyan and pink. It only changes after running studio/01-arena.luau again.
-	arenaSolid = rgb(74, 62, 128), -- blocks to stand on or hide behind
-	arenaGround = rgb(42, 35, 78), -- floor, walls, skyline
+	arenaCover = rgb(158, 162, 190), -- blocks to stand on or hide behind
+	arenaWall = rgb(96, 100, 126),
+	arenaFloor = rgb(78, 82, 98),
+	arenaTower = rgb(42, 35, 78), -- skyline outside the walls
 	arenaGrid = rgb(70, 50, 190),
 	arenaGold = rgb(255, 196, 0),
 	arenaLime = rgb(120, 255, 60),
-	arenaAmbient = rgb(165, 145, 215),
-	arenaOutdoor = rgb(140, 120, 200),
+	arenaAmbient = rgb(104, 106, 124),
+	arenaOutdoor = rgb(114, 118, 138),
 	arenaAir = rgb(150, 90, 220),
 	arenaAirDecay = rgb(40, 20, 80),
 }

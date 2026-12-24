@@ -25,8 +25,11 @@ local PINK = Color.pink
 local GOLD = Color.arenaGold
 local LIME = Color.arenaLime
 local QUADRANT = { CYAN, PINK, GOLD, LIME }
-local DARK = Color.arenaSolid
-local DARKER = Color.arenaGround
+-- Cover, walls and floor are clearly different greys, so shapes read at a glance and the neon is only decoration.
+local COVER_GREY = Color.arenaCover
+local WALL_GREY = Color.arenaWall
+local FLOOR_GREY = Color.arenaFloor
+local TOWER_BLOCK = Color.arenaTower
 local HALF = 110
 
 local arena = Instance.new("Folder")
@@ -53,8 +56,8 @@ local function block(parent: Instance, size: Vector3, cf: CFrame, color: Color3,
 	p.Parent = parent
 	return p
 end
-local function solidBlock(size: Vector3, cf: CFrame, color: Color3?): Part
-	return block(solid, size, cf, color or DARK, Enum.Material.SmoothPlastic)
+local function solidBlock(size: Vector3, cf: CFrame, color: Color3?, material: Enum.Material?): Part
+	return block(solid, size, cf, color or COVER_GREY, material or Enum.Material.Metal)
 end
 local function neon(size: Vector3, cf: CFrame, color: Color3, parent: Instance?): Part
 	local p = block(parent or glow, size, cf, color, Enum.Material.Neon)
@@ -73,14 +76,15 @@ local function trim(size: Vector3, cf: CFrame, color: Color3)
 	end
 end
 
--- Night lighting
-Lighting.ClockTime = 0
-Lighting.Brightness = 3
-Lighting.ExposureCompensation = 0.1
+-- A bright, neutral moon from one side: every face of a box gets its own shade, and the sky stays black.
+Lighting.ClockTime = 1.6
+Lighting.GeographicLatitude = 25
+Lighting.Brightness = 10
+Lighting.ExposureCompensation = 0.9
 Lighting.Ambient = Color.arenaAmbient
 Lighting.OutdoorAmbient = Color.arenaOutdoor
-Lighting.EnvironmentDiffuseScale = 0.4
-Lighting.EnvironmentSpecularScale = 0.6
+Lighting.EnvironmentDiffuseScale = 0
+Lighting.EnvironmentSpecularScale = 0.3
 local function effect(class: string): any
 	local e = Lighting:FindFirstChildOfClass(class)
 	if not e then
@@ -90,18 +94,18 @@ local function effect(class: string): any
 	return e
 end
 local bloom = effect("BloomEffect")
-bloom.Intensity, bloom.Size, bloom.Threshold = 0.45, 24, 1.4
+bloom.Intensity, bloom.Size, bloom.Threshold = 0.3, 12, 2
 effect("DepthOfFieldEffect").Enabled = false
 effect("SunRaysEffect").Enabled = false
 local grade = effect("ColorCorrectionEffect")
-grade.Contrast, grade.Saturation = 0.12, 0.18
+grade.Contrast, grade.Saturation = 0.05, 0
 local air = effect("Atmosphere")
-air.Density, air.Offset, air.Haze, air.Glare = 0.28, 0, 1.2, 0
+air.Density, air.Offset, air.Haze, air.Glare = 0.15, 0, 0, 0
 air.Color, air.Decay = Color.arenaAir, Color.arenaAirDecay
 task.wait(0.6)
 
 -- Floor and glowing grid
-solidBlock(Vector3.new(HALF * 2, 2, HALF * 2), CFrame.new(0, -1, 0), DARKER).Reflectance = 0.08
+solidBlock(Vector3.new(HALF * 2, 2, HALF * 2), CFrame.new(0, -1, 0), FLOOR_GREY, Enum.Material.Concrete)
 for i = -5, 5 do
 	local color = if i == 0 then PINK else Color.arenaGrid
 	neon(Vector3.new(HALF * 2, 0.06, 0.35), CFrame.new(0, 0.02, i * 20), color)
@@ -112,7 +116,7 @@ end
 -- Walls, with an invisible barrier above so nobody can jump out
 for i = 0, 3 do
 	local side = CFrame.Angles(0, math.rad(90 * i), 0)
-	solidBlock(Vector3.new(HALF * 2 + 8, 36, 4), side * CFrame.new(0, 18, -HALF - 2), DARKER)
+	solidBlock(Vector3.new(HALF * 2 + 8, 36, 4), side * CFrame.new(0, 18, -HALF - 2), WALL_GREY)
 	local barrier = solidBlock(Vector3.new(HALF * 2 + 8, 110, 4), side * CFrame.new(0, 91, -HALF - 2))
 	barrier.Transparency = 1
 	barrier.Name = "Barrier"
@@ -230,7 +234,7 @@ for i = 1, 36 do
 	local width = rng:NextNumber(18, 34)
 	local cf = CFrame.new(math.cos(angle) * distance, height / 2 - 6, math.sin(angle) * distance)
 		* CFrame.Angles(0, -angle, 0)
-	block(skyline, Vector3.new(width, height, width), cf, DARKER, Enum.Material.SmoothPlastic)
+	block(skyline, Vector3.new(width, height, width), cf, TOWER_BLOCK, Enum.Material.SmoothPlastic)
 	local color = QUADRANT[rng:NextInteger(1, 4)]
 	neon(Vector3.new(width + 0.4, 0.8, width + 0.4), cf * CFrame.new(0, height / 2 - 3, 0), color, skyline)
 	neon(Vector3.new(0.6, height * 0.8, 0.6), cf * CFrame.new(-width / 2, 0, width / 4), color, skyline)
