@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
+local States = require(ReplicatedStorage.Shared.States)
 local Fighters = require(script.Parent.Fighters)
 type Fighter = Fighters.Fighter
 
@@ -16,7 +17,7 @@ local arenaOnly = RaycastParams.new()
 arenaOnly.FilterType = Enum.RaycastFilterType.Include
 
 local function playing(): boolean
-	return ReplicatedStorage:GetAttribute("Phase") == "Playing"
+	return States.phase() == "Playing"
 end
 
 local function clear(from: Vector3, to: Vector3): boolean
@@ -46,7 +47,7 @@ local function broadcastShot(shooter: Fighter, includeShooter: boolean, ...: any
 end
 
 local function kill(victim: Fighter, killer: Fighter?, weapon: string)
-	victim.alive = false
+	Fighters.enter(victim, "Out")
 	Fighters.stat(victim, "Deaths", 1)
 	victim.info:SetAttribute("Streak", 0)
 	victim.info:SetAttribute("RageUntil", 0)
@@ -60,7 +61,7 @@ local function kill(victim: Fighter, killer: Fighter?, weapon: string)
 		local now = os.clock()
 		killer.multi = if now - killer.lastKill <= Config.Match.multiKillWindow then killer.multi + 1 else 1
 		killer.lastKill = now
-		if killer.humanoid and killer.alive then
+		if killer.humanoid and killer.life == "Alive" then
 			killer.humanoid.Health = math.min(killer.humanoid.MaxHealth, killer.humanoid.Health + Config.Match.healOnKill)
 		end
 	end
@@ -85,7 +86,7 @@ end
 
 local function damage(attacker: Fighter, victim: Fighter, amount: number, weapon: string, head: boolean?)
 	local humanoid, root = victim.humanoid, victim.root
-	if not playing() or not victim.alive or victim == attacker or not humanoid or not root then
+	if not playing() or victim.life ~= "Alive" or victim == attacker or not humanoid or not root then
 		return
 	end
 	if os.clock() < victim.shieldUntil then
@@ -140,7 +141,7 @@ function FIRE.Thunder(f, origin, direction, target, head, scale)
 		if jumps >= Config.Thunder.chainTargets then
 			break
 		end
-		if other ~= f and other ~= target and other.alive and other.root then
+		if other ~= f and other ~= target and other.life == "Alive" and other.root then
 			local gap = (other.root.Position - from).Magnitude
 			if gap <= Config.Thunder.chainRange and canSee(from, other) then
 				jumps += 1
@@ -155,7 +156,7 @@ function FIRE.Dragon(f, origin, direction, _, _, scale)
 	local weapon, cone = Config.Weapons.Dragon, Config.Dragon
 	broadcastShot(f, false, "Dragon", origin, origin + direction * weapon.range)
 	for _, other in Fighters.all() do
-		if other ~= f and other.alive and other.root then
+		if other ~= f and other.life == "Alive" and other.root then
 			local offset, along = offRay(origin, direction, other.root.Position)
 			-- A body has width, so allow a few studs on top of the cone itself.
 			if along > -2 and along <= weapon.range and offset <= math.max(along, 0) * math.tan(math.rad(cone.halfAngle)) + 3 then
@@ -175,7 +176,7 @@ function FIRE.Rainbow(f, origin, direction, _, _, scale)
 	local length = if wall then wall.Distance else weapon.range
 	broadcastShot(f, false, "Rainbow", origin, origin + direction * length)
 	for _, other in Fighters.all() do -- goes through everyone in its path
-		if other ~= f and other.alive and other.root then
+		if other ~= f and other.life == "Alive" and other.root then
 			local offset, along = offRay(origin, direction, other.root.Position)
 			if along > 0 and along <= length + 3 and offset <= Config.Rainbow.radius then
 				push(other, direction * 60 + Vector3.new(0, 30, 0))
@@ -192,15 +193,9 @@ function FIRE.Frost(f, origin, direction, target, head, scale)
 		return
 	end
 	local now = os.clock()
-	if playing() and now > target.shieldUntil and now > target.thawsAt + ice.immunity then
-		target.chill = if now - target.chilledAt > ice.fadeAfter then 1 else target.chill + 1
-		target.chilledAt = now
-		if target.chill >= ice.shards then
-			target.chill = 0
-			target.thawsAt = now + ice.freeze
-			Fighters.freeze(target, ice.freeze)
-			Net.get("Freeze"):FireAllClients(target.id, target.root.Position, ice.freeze)
-		end
+	if playing() and now > target.shieldUntil and States.addShard(target.chill, now) then
+		Fighters.freeze(target, ice.freeze)
+		Net.get("Freeze"):FireAllClients(target.id, target.root.Position, ice.freeze)
 	end
 	damage(f, target, weapon.damage * scale * (if head then weapon.headMultiplier else 1), "Frost", head)
 end
@@ -211,7 +206,7 @@ local function blast(owner: Fighter, at: Vector3, spec: Blast, weapon: string, s
 	local centre = Config.Weapons[weapon].damage
 	for _, other in Fighters.all() do
 		local root = other.root
-		if other.alive and root then
+		if other.life == "Alive" and root then
 			local offset = root.Position - at
 			local far = offset.Magnitude / spec.radius
 			if far <= 1 and canSee(at, other) then
@@ -322,7 +317,7 @@ local function stepShots(dt: number)
 		end
 		if not stop then
 			for _, other in Fighters.all() do
-				if other ~= shot.owner and other.alive and other.root and now > (shot.struck[other] or 0) then
+				if other ~= shot.owner and other.life == "Alive" and other.root and now > (shot.struck[other] or 0) then
 					local offset, along = offRay(shot.position, shot.velocity.Unit, other.root.Position)
 					if offset < (Config :: any)[shot.kind].reach and along > -2 and along < step.Magnitude + 2 then
 						if shot.kind ~= "Saw" then
@@ -354,7 +349,7 @@ local function stepHoles()
 		end
 		for _, other in Fighters.all() do
 			local root = other.root
-			if other ~= h.owner and other.alive and root then
+			if other ~= h.owner and other.life == "Alive" and root then
 				local toHole = h.position - root.Position
 				local distance = toHole.Magnitude
 				if distance <= hole.radius then
@@ -391,7 +386,7 @@ end
 
 local function ready(player: Player, weaponId: any): (Fighter?, Config.Weapon?)
 	local f = Fighters.of(player)
-	if not f or not f.alive or not playing() then
+	if not f or f.life ~= "Alive" or not playing() then
 		return nil, nil
 	end
 	if typeof(weaponId) ~= "string" then
@@ -414,43 +409,30 @@ local function onShoot(player: Player, weaponId: any, origin: any, direction: an
 	end
 	direction = direction.Unit
 
-	local now = os.clock()
-	local rage = Fighters.raging(f)
+	local now, rage, gun = os.clock(), Fighters.raging(f), f.guns[weaponId]
 	-- Shots may bunch up on the way here, so a little early is fine; the long-run rate still holds.
-	local due = f.nextFire[weaponId] or 0
-	if due - now > 0.15 then
+	if weaponId == "Rainbow" then
+		if States.charge(f.chargingFrom, now + 0.15, rage) < 1 then
+			return
+		end
+		f.chargingFrom = nil
+	end
+	States.finishReload(gun, weaponId, now + 0.2)
+	local state = States.gun(gun, now + 0.15, rage)
+	if state == "Empty" then
+		Net.get("Ammo"):FireClient(player, weaponId, 0)
+	end
+	if state ~= "Loaded" then
 		return
 	end
-	if weaponId == "Rainbow" then
-		local needed = Config.Rainbow.charge / (if rage then Config.Rage.fireRate else 1)
-		if f.chargedAt == 0 or now - f.chargedAt < needed - 0.15 then
-			return
-		end
-		f.chargedAt = 0
-	end
-	local reloading = f.reloadDone[weaponId]
-	if reloading > 0 then
-		if now < reloading - 0.2 then
-			return
-		end
-		f.ammo[weaponId] = weapon.mag
-		f.reloadDone[weaponId] = 0
-	end
-	if not rage then
-		if f.ammo[weaponId] <= 0 then
-			Net.get("Ammo"):FireClient(player, weaponId, 0)
-			return
-		end
-		f.ammo[weaponId] -= 1
-	end
-	f.nextFire[weaponId] = math.max(due, now) + weapon.interval / (if rage then Config.Rage.fireRate else 1)
-	f.shieldUntil = 0
+	States.fire(gun, weaponId, now, rage)
+	Fighters.dropShield(f)
 
 	-- Only the two rapid-fire guns trust a claimed target, and only one the shot could really have reached.
 	local target: Fighter? = nil
 	if (weaponId == "Thunder" or weaponId == "Frost") and typeof(targetId) == "string" then
 		local claimed = Fighters.get(targetId)
-		if claimed and claimed ~= f and claimed.alive and claimed.root then
+		if claimed and claimed ~= f and claimed.life == "Alive" and claimed.root then
 			local offset, along = offRay(origin, direction, claimed.root.Position)
 			if along > 0 and along <= weapon.range and offset <= 7 and canSee(origin, claimed) then
 				target = claimed
@@ -474,25 +456,25 @@ function Combat.start()
 	Net.get("Charge").OnServerEvent:Connect(function(player)
 		local f = ready(player, "Rainbow")
 		if f and f.weapon == "Rainbow" then
-			f.chargedAt = os.clock()
+			f.chargingFrom = os.clock()
 		end
 	end)
 	Net.get("Reload").OnServerEvent:Connect(function(player, weaponId)
 		local f, weapon = ready(player, weaponId)
-		if f and weapon and f.reloadDone[weaponId] == 0 and f.ammo[weaponId] < weapon.mag then
-			f.reloadDone[weaponId] = os.clock() + weapon.reload
+		if f and weapon then
+			States.startReload(f.guns[weaponId], weaponId, os.clock())
 		end
 	end)
 	Net.get("Equip").OnServerEvent:Connect(function(player, weaponId)
 		local f = ready(player, weaponId)
 		if f and f.weapon ~= weaponId then
-			f.chargedAt = 0
+			f.chargingFrom = nil
 			Fighters.equip(f, weaponId)
 		end
 	end)
 	Net.get("Rage").OnServerEvent:Connect(function(player)
 		local f = ready(player, "Thunder")
-		if f and (f.info:GetAttribute("Energy") :: number) >= Config.Rage.full then
+		if f and States.rage(f.info, workspace:GetServerTimeNow()) == "Full" then
 			f.info:SetAttribute("Energy", 0)
 			f.info:SetAttribute("RageUntil", workspace:GetServerTimeNow() + Config.Rage.duration)
 			Fighters.refill(f)

@@ -7,6 +7,7 @@ local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage.Shared.Config)
+local States = require(ReplicatedStorage.Shared.States)
 local Combat = require(script.Parent.Combat)
 local FX = require(script.Parent.FX)
 local Input = require(script.Parent.Input)
@@ -197,6 +198,7 @@ function Hud.start()
 		TweenService:Create(shoutScale, TweenInfo.new(0.28, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 	end
 
+	local diedOf, backAt = "", 0
 	Combat.onKill = function(info)
 		local mine = player:GetAttribute("FighterId")
 		local weapon = Config.Weapons[info.weapon]
@@ -214,7 +216,8 @@ function Hud.start()
 			line:Destroy()
 		end)
 		if info.victim == mine then
-			death.Text = if info.killerName and weapon then `被 {info.killerName} 的{weapon.name}轟飛` else "你自爆了"
+			diedOf = if info.killerName and weapon then `被 {info.killerName} 的{weapon.name}轟飛` else "你自爆了"
+			backAt = os.clock() + Config.Match.respawn
 			death.Visible = true
 		elseif info.killer == mine then
 			pop(kill, `擊殺 {info.victimName}`, GOLD, 0.9)
@@ -262,7 +265,7 @@ function Hud.start()
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(device)
 	device()
 
-	local wasRaging, wasFull, wasPhase, boardAt = false, false, "", 0
+	local wasRage, wasPhase, boardAt = "Building", "", 0
 	RunService.RenderStepped:Connect(function()
 		local now = os.clock()
 		local humanoid = Movement.body()
@@ -300,38 +303,42 @@ function Hud.start()
 		dash.Size = UDim2.fromScale(1 - math.clamp((Movement.dashReadyAt - now) / Config.Move.dashCooldown, 0, 1), 1)
 		if humanoid then
 			death.Visible = false
+		elseif death.Visible then
+			local wait = math.ceil(backAt - now)
+			death.Text = diedOf .. "\n" .. if wait > 0 then `{wait} 秒後復活` else "復活中…"
 		end
 
-		local raging = Weapon.raging()
-		local power = if info then ((info:GetAttribute("Energy") or 0) :: number) / Config.Rage.full else 0
-		if raging and info then
-			local left = (info:GetAttribute("RageUntil") :: number) - workspace:GetServerTimeNow()
-			power = left / Config.Rage.duration
-			energyText.Text = string.format("狂暴 %.1f", left)
+		local rage, power = States.rage(info, workspace:GetServerTimeNow())
+		local raging = rage == "Raging"
+		if raging then
+			energyText.Text = string.format("狂暴 %.1f", power * Config.Rage.duration)
 			borderGradient.Rotation = now * 160 % 360
 		else
-			energyText.Text = if power >= 1 then "按 Q 狂暴！" else ""
+			energyText.Text = if rage == "Full" then "按 Q 狂暴！" else ""
 		end
 		energy.Size = UDim2.fromScale(math.clamp(power, 0, 1), 1)
-		energy.BackgroundColor3 = if raging or power >= 1 then Color3.fromHSV(now * 0.8 % 1, 0.8, 1) else PINK
+		energy.BackgroundColor3 = if rage ~= "Building" then Color3.fromHSV(now * 0.8 % 1, 0.8, 1) else PINK
 		energyText.TextColor3 = GOLD
 		borderStroke.Enabled = raging
-		if raging and not wasRaging then
-			shoutOut("狂暴模式！！", GOLD)
-		elseif power >= 1 and not wasFull and not raging then
-			Sounds.streak(4)
+		if rage ~= wasRage then
+			wasRage = rage
+			if raging then
+				shoutOut("狂暴模式！！", GOLD)
+			elseif rage == "Full" then
+				Sounds.streak(4)
+			end
 		end
-		wasRaging, wasFull = raging, power >= 1
 
 		-- Weapon
 		weaponName.Text, weaponName.TextColor3 = weapon.name, weapon.color
-		ammo.Text = if raging then "∞" elseif Weapon.reloadEnds[id] then "裝彈中" else `{Weapon.ammo[id]} / {weapon.mag}`
+		local gun = Weapon.guns[id]
+		ammo.Text = if raging then "∞" elseif States.gun(gun, now, raging) == "Reloading" then "裝彈中" else `{gun.ammo} / {weapon.mag}`
 		for slotId, stroke in slots do
 			stroke.Thickness = if slotId == id then 5 else 1.5
 		end
 
 		-- Match
-		local phase = (ReplicatedStorage:GetAttribute("Phase") or "Waiting") :: string
+		local phase = States.phase()
 		local left = math.max(0, ((ReplicatedStorage:GetAttribute("EndsAt") or 0) :: number) - workspace:GetServerTimeNow())
 		timer.Text = if phase == "Playing" then string.format("%d:%02d", left // 60, math.floor(left % 60)) else ""
 		timer.TextColor3 = if left < 30 then Color3.fromRGB(255, 80, 100) else WHITE

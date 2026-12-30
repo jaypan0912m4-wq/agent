@@ -2,6 +2,7 @@
 -- How the other fighters look on this screen: a coloured outline, and the gun in their hand.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local States = require(ReplicatedStorage.Shared.States)
 local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
 
 local RED = Color3.fromRGB(255, 50, 80)
@@ -60,7 +61,7 @@ function Rivals.start()
 				if info and character:IsA("Model") and character ~= player.Character then
 					local humanoid = character:FindFirstChildOfClass("Humanoid")
 					local alive = humanoid ~= nil and humanoid.Health > 0
-					local raging = workspace:GetServerTimeNow() < ((info:GetAttribute("RageUntil") or 0) :: number)
+					local raging = States.rage(info, workspace:GetServerTimeNow()) == "Raging"
 					outline(character, raging, alive)
 					hold(character, (info:GetAttribute("Weapon") or "Thunder") :: string, alive)
 				end
