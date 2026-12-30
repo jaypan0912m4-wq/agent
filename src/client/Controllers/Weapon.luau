@@ -5,6 +5,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
+local State = require(ReplicatedStorage.Shared.State)
+local Trigger = require(ReplicatedStorage.Shared.Trigger)
 local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
 local FX = require(script.Parent.FX)
 local Input = require(script.Parent.Input)
@@ -14,34 +16,27 @@ local Sounds = require(script.Parent.Sounds)
 local player = Players.LocalPlayer
 local Weapon = {}
 Weapon.current = "Thunder"
-Weapon.ammo = {} :: { [string]: number }
-Weapon.reloadEnds = {} :: { [string]: number }
+Weapon.trigger = Trigger.new() -- what the server will most likely decide
 Weapon.charge = 0 -- 0 to 1, rainbow laser only
 Weapon.lastShot = 0
 
 local HOLD = CFrame.new(1.25, -1.2, -2.3)
 local guns: { [string]: WeaponModels.Gun } = {}
 local shown: WeaponModels.Gun? = nil
-local nextFire: { [string]: number } = {}
-local chargeStarted: number? = nil
 local equippedAt = 0
 local back, tilt, spin, spinAngle = 0, 0, 0, 0
 local sway = CFrame.new()
 local lastLook = CFrame.new()
+local parts: { BasePart }, places: { CFrame } = {}, {}
 
 function Weapon.raging(): boolean
-	local info = Weapon.info()
-	return info ~= nil and workspace:GetServerTimeNow() < ((info:GetAttribute("RageUntil") or 0) :: number)
+	return State.rage(Weapon.info()) > 0
 end
 
 function Weapon.info(): Instance?
 	local id = player:GetAttribute("FighterId")
 	local folder = ReplicatedStorage:FindFirstChild("Fighters")
 	return if id and folder then folder:FindFirstChild(id :: string) else nil
-end
-
-local function rate(): number
-	return if Weapon.raging() then Config.Rage.fireRate else 1
 end
 
 local function muzzle(): Vector3
@@ -51,15 +46,8 @@ local function muzzle(): Vector3
 	return (FX.aim * CFrame.new(0.6, -0.5, -3)).Position
 end
 
-local function refill()
-	for id, weapon in Config.Weapons do
-		Weapon.ammo[id] = weapon.mag
-		Weapon.reloadEnds[id] = nil
-	end
-end
-
 local function cancelCharge()
-	chargeStarted = nil
+	Weapon.trigger.chargedSince = 0
 	Weapon.charge = 0
 end
 
@@ -78,11 +66,9 @@ end
 
 function Weapon.reload()
 	local id = Weapon.current
-	local weapon = Config.Weapons[id]
-	if Weapon.reloadEnds[id] or Weapon.ammo[id] >= weapon.mag or not Movement.body() then
+	if not Movement.body() or not Trigger.reload(Weapon.trigger, id, os.clock()) then
 		return
 	end
-	Weapon.reloadEnds[id] = os.clock() + weapon.reload
 	cancelCharge()
 	Net.get("Reload"):FireServer(id)
 	Sounds.play("Reload")
@@ -117,12 +103,7 @@ end
 
 local function shoot(id: string)
 	local weapon = Config.Weapons[id]
-	local now = os.clock()
-	nextFire[id] = now + weapon.interval / rate()
-	Weapon.lastShot = now
-	if not Weapon.raging() then
-		Weapon.ammo[id] -= 1
-	end
+	Weapon.lastShot = os.clock()
 	local direction = FX.aim.LookVector
 	local from = muzzle()
 	if id == "Thunder" or id == "Frost" then
@@ -156,43 +137,37 @@ local function shoot(id: string)
 end
 
 local function tryFire()
-	local id = Weapon.current
-	local weapon = Config.Weapons[id]
-	local now = os.clock()
-	local reload = Weapon.reloadEnds[id]
-	if reload then
-		if now < reload then
-			return
-		end
-		Weapon.reloadEnds[id] = nil
-		Weapon.ammo[id] = weapon.mag
+	local id, trigger = Weapon.current, Weapon.trigger
+	local now, raging = os.clock(), Weapon.raging()
+	if Trigger.settle(trigger, id, now, Trigger.EXACT) then
 		Sounds.play("Ready")
+	elseif trigger.reloadDone[id] > 0 then
+		return
 	end
-	if not Input.held("Fire") or not Movement.body() or ReplicatedStorage:GetAttribute("Phase") ~= "Playing" then
+	if not Input.held("Fire") or not Movement.body() or State.phase() ~= "Playing" then
 		cancelCharge()
 		return
 	end
-	if now < (nextFire[id] or 0) or now - equippedAt < 0.18 then
+	if now - equippedAt < Config.DrawTime or Trigger.cooling(trigger, id, now, Trigger.EXACT) then
 		return
 	end
-	if Weapon.ammo[id] <= 0 and not Weapon.raging() then
+	if trigger.ammo[id] <= 0 and not raging then
 		Weapon.reload()
 		return
 	end
 	if id == "Rainbow" then
-		if not chargeStarted then
-			chargeStarted = now
+		if trigger.chargedSince == 0 then
+			trigger.chargedSince = now
 			Net.get("Charge"):FireServer()
-			Sounds.play("Charge", nil, rate())
+			Sounds.play("Charge", nil, if raging then Config.Rage.fireRate else 1)
 		end
-		Weapon.charge = math.clamp((now - (chargeStarted :: number)) / (Config.Rainbow.charge / rate()), 0, 1)
+		Weapon.charge = Trigger.charge(trigger, now, raging)
 		FX.shake(Weapon.charge * 0.03)
-		if Weapon.charge < 1 then
-			return
-		end
-		cancelCharge()
 	end
-	shoot(id)
+	if not Trigger.shoot(trigger, id, now, raging, Trigger.EXACT) then
+		Weapon.charge = 0
+		shoot(id)
+	end
 end
 
 local function draw(dt: number)
@@ -201,7 +176,7 @@ local function draw(dt: number)
 	if not gun then
 		return
 	end
-	if not humanoid or not root then
+	if not humanoid or not root or State.phase() == "Ended" then
 		gun.model.Parent = nil
 		return
 	end
@@ -223,10 +198,10 @@ local function draw(dt: number)
 	local walking = if humanoid.FloorMaterial ~= Enum.Material.Air then math.min(speed / 26, 1) else 0
 	local bob = CFrame.new(math.sin(now * 9) * 0.06 * walking, math.abs(math.cos(now * 9)) * 0.07 * walking, 0)
 
-	local drop = 1 - math.clamp((now - equippedAt) / 0.18, 0, 1)
-	local reload = Weapon.reloadEnds[Weapon.current]
+	local drop = 1 - math.clamp((now - equippedAt) / Config.DrawTime, 0, 1)
+	local reload = Weapon.trigger.reloadDone[Weapon.current]
 	local roll = 0
-	if reload then
+	if reload > 0 then
 		local left = math.clamp((reload - now) / Config.Weapons[Weapon.current].reload, 0, 1)
 		drop = math.max(drop, math.sin(left * math.pi) * 0.6)
 		roll = (1 - left) * math.pi * 2 -- a full showy spin
@@ -241,52 +216,54 @@ local function draw(dt: number)
 		* CFrame.new(0, -drop * 1.2, back)
 		* CFrame.Angles(tilt - drop * 0.6, 0.05, roll)
 	gun.model.WorldPivot = base
-	for _, piece in gun.pieces do
+	for i, piece in gun.pieces do
 		local offset = piece.offset
 		if piece.spin ~= 0 then -- turns around the barrel, which runs along z at y = 0.2
 			local axis = CFrame.new(0, 0.2, 0)
 			offset = axis * CFrame.Angles(0, 0, spinAngle * piece.spin / 7) * axis:Inverse() * offset
 		end
-		piece.part.CFrame = base * offset
+		parts[i], places[i] = piece.part, base * offset
 	end
+	for i = #parts, #gun.pieces + 1, -1 do -- left over from a gun with more pieces
+		parts[i], places[i] = nil, nil
+	end
+	workspace:BulkMoveTo(parts, places, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
 function Weapon.start()
-	for _, id in Config.Order do
+	for slot, id in Config.Order do
 		local gun = WeaponModels.build(id)
 		for _, piece in gun.pieces do
 			piece.part.Anchored = true
 		end
 		guns[id] = gun
-		Input.on("Slot" .. Config.Weapons[id].slot, function()
+		Input.on("Slot" .. slot, function()
 			if Weapon.current ~= id then
 				Weapon.equip(id)
 			end
 		end)
 	end
-	refill()
 	Weapon.equip(Weapon.current)
 	Input.on("Reload", Weapon.reload)
 	Input.on("Next", function()
-		local slot = Config.Weapons[Weapon.current].slot
+		local slot = table.find(Config.Order :: { string }, Weapon.current) :: number
 		Weapon.equip(Config.Order[slot % #Config.Order + 1])
 	end)
 	Input.on("Rage", function()
-		local info = Weapon.info()
-		if info and ((info:GetAttribute("Energy") or 0) :: number) >= Config.Rage.full then
+		if State.canRage(Weapon.info()) then
 			Net.get("Rage"):FireServer()
-			refill()
+			Trigger.refill(Weapon.trigger)
 		end
 	end)
 	Net.get("Ammo").OnClientEvent:Connect(function(id: string, count: number)
-		Weapon.ammo[id] = count
+		Weapon.trigger.ammo[id] = count
 	end)
 	-- The server marks the new body once it is ready to fight.
 	local function onCharacter(character: Model)
 		if not character:GetAttribute("FighterId") then
 			character:GetAttributeChangedSignal("FighterId"):Wait()
 		end
-		refill()
+		Trigger.refill(Weapon.trigger)
 		Weapon.equip(Weapon.current)
 	end
 	player.CharacterAdded:Connect(onCharacter)

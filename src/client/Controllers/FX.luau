@@ -1,6 +1,7 @@
 --!strict
 -- Everything that flashes, explodes or shakes. Nothing here affects the outcome of a fight.
 local Debris = game:GetService("Debris")
+local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -42,26 +43,41 @@ function FX.recoil(degrees: number)
 	recoil += degrees
 end
 
-local function glow(size: Vector3, cf: CFrame, color: Color3, shape: Enum.PartType?): Part
-	local part = Instance.new("Part")
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = false
+-- Faded parts, by shape, waiting invisibly to be used again: a busy fight goes through hundreds a second.
+local spare: { [Enum.PartType]: { Part } } = {}
+local function glow(size: Vector3, cf: CFrame, color: Color3, form: Enum.PartType?): Part
+	local shape = form or Enum.PartType.Block
+	local used = spare[shape] and table.remove(spare[shape])
+	local part = used or Instance.new("Part")
+	if not used then
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		part.Shape = shape
+		part.Parent = folder
+	end
 	part.Material = Enum.Material.Neon
-	part.Shape = shape or Enum.PartType.Block
-	part.Size = size
-	part.CFrame = cf
-	part.Color = color
-	part.Parent = folder
+	part.Size, part.CFrame, part.Color, part.Transparency = size, cf, color, 0
 	return part
+end
+
+-- Call once per use, or two effects end up sharing the part. Not for a part with something inside it.
+local function retire(part: Part)
+	part.Transparency = 1
+	local list = spare[part.Shape] or {}
+	spare[part.Shape] = list
+	table.insert(list, part)
 end
 
 local function fade(part: Part, time: number, goal: { [string]: any })
 	goal.Transparency = 1
-	TweenService:Create(part, TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
-	Debris:AddItem(part, time)
+	local tween = TweenService:Create(part, TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal)
+	tween.Completed:Once(function()
+		retire(part)
+	end)
+	tween:Play()
 end
 
 function FX.flash(at: Vector3, color: Color3, range: number, time: number)
@@ -139,7 +155,7 @@ local function stepChunks(dt: number)
 		local c = chunks[i]
 		local age = (now - c.born) / c.life
 		if age >= 1 then
-			c.part:Destroy()
+			retire(c.part)
 			chunks[i] = chunks[#chunks]
 			chunks[#chunks] = nil
 		else
@@ -280,10 +296,13 @@ function FX.fly(kind: string, from: Vector3, velocity: Vector3): () -> ()
 	local born, lastTrail = os.clock(), 0
 	local lasts = (Config :: any)[kind].life + 0.2
 	local connection: RBXScriptConnection
-	local function stop()
+	local function stop() -- called when it times out and again when it lands
+		if not connection.Connected then
+			return
+		end
 		connection:Disconnect()
 		for part in parts do
-			part:Destroy()
+			retire(part :: Part)
 		end
 	end
 	local function step()
@@ -322,7 +341,7 @@ function FX.ice(at: Vector3, seconds: number)
 	block.Transparency = 0.35
 	FX.ring(at - Vector3.new(0, 2.5, 0), WHITE, 7, 0.4)
 	task.delay(seconds, function()
-		block:Destroy()
+		retire(block)
 		FX.chunks(at, ICE, 26, 26)
 		FX.ball(at, WHITE, 4, 0.25)
 	end)
@@ -371,10 +390,10 @@ function FX.hole(at: Vector3, time: number)
 		if age >= time then
 			connection:Disconnect()
 			for _, bit in bits do
-				bit:Destroy()
+				retire(bit)
 			end
-			core:Destroy()
-			halo:Destroy()
+			retire(core)
+			retire(halo)
 			return
 		end
 		for i, bit in bits do
@@ -428,6 +447,9 @@ function FX.start()
 	grade = Instance.new("ColorCorrectionEffect")
 	grade.Name = "RageGrade"
 	grade.Parent = Lighting
+	if GuiService.ReducedMotionEnabled then -- the player's own Roblox setting
+		FX.level = #LEVELS
+	end
 	Input.on("Effects", function()
 		FX.level = FX.level % #LEVELS + 1
 	end)

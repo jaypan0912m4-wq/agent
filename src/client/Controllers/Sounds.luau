@@ -1,6 +1,5 @@
 --!strict
 -- Sounds come from Roblox itself or its licensed libraries (Pro Sound Effects, APM Music).
-local Debris = game:GetService("Debris")
 local SoundService = game:GetService("SoundService")
 local Input = require(script.Parent.Input)
 
@@ -14,6 +13,7 @@ local WHINE = "rbxassetid://9114239952"
 local CRASH = "rbxassetid://9120369181"
 local MUSIC = "rbxassetid://1840441665"
 
+local LONGEST = 3.1 -- a little over the longest play time below
 -- id, volume, pitch, longest play time
 local SOUNDS: { [string]: { { any } } } = {
 	Thunder = { { BOOM, 0.16, 3.6, 0.25 }, { LIGHTNING, 0.35, 2.2, 0.2 } },
@@ -39,34 +39,47 @@ local SOUNDS: { [string]: { { any } } } = {
 	Pad = { { WHOOSH, 0.8, 0.9, 1 }, { TICK, 0.5, 0.8, 0.3 } },
 	Reload = { { TICK, 0.6, 0.7, 0.2 } },
 	Ready = { { TICK, 0.7, 1.4, 0.2 } },
-	Empty = { { TICK, 0.5, 0.5, 0.2 } },
 	Rage = { { BOOM, 0.8, 0.6, 3 }, { LIGHTNING, 1, 0.6, 2 }, { SPIRITS, 0.8, 1, 2 } },
 	Win = { { SPIRITS, 0.8, 0.8, 3 }, { BOOM, 0.6, 0.7, 3 } },
 }
 
 local Sounds = {}
 local music: Sound
+local spare: { [any]: { Sound } } = {} -- finished sounds, by layer, to be played again
+local spots: { Attachment } = {} -- and the places they played from
+
+local function make(layer: { any }): Sound
+	local sound = Instance.new("Sound")
+	sound.SoundId = layer[1]
+	sound.Volume = layer[2]
+	sound.RollOffMinDistance = 18
+	sound.RollOffMaxDistance = 260
+	return sound
+end
 
 -- Plays at a spot in the world, or in the player's ears when no position is given.
 function Sounds.play(name: string, at: Vector3?, pitch: number?)
 	local holder: Instance = SoundService
 	if at then
-		local attachment = Instance.new("Attachment")
-		attachment.WorldPosition = at
-		attachment.Parent = workspace.Terrain
-		Debris:AddItem(attachment, 4)
-		holder = attachment
+		local spot = table.remove(spots) or Instance.new("Attachment")
+		spot.Parent = workspace.Terrain
+		spot.WorldPosition = at
+		holder = spot
+		task.delay(LONGEST, function()
+			table.insert(spots, spot)
+		end)
 	end
 	for _, layer in SOUNDS[name] do
-		local sound = Instance.new("Sound")
-		sound.SoundId = layer[1]
-		sound.Volume = layer[2]
+		local list = spare[layer] or {}
+		spare[layer] = list
+		local sound = table.remove(list) or make(layer)
 		sound.PlaybackSpeed = layer[3] * (pitch or 1) * (0.95 + math.random() * 0.1)
-		sound.RollOffMinDistance = 18
-		sound.RollOffMaxDistance = 260
 		sound.Parent = holder
 		sound:Play()
-		Debris:AddItem(sound, layer[4])
+		task.delay(layer[4], function()
+			sound:Stop()
+			table.insert(list, sound)
+		end)
 	end
 end
 

@@ -14,6 +14,7 @@ local player = Players.LocalPlayer
 local Movement = {}
 Movement.dashReadyAt = 0
 Movement.frozenUntil = 0
+Movement.foundDouble = false -- the HUD stops explaining it then
 
 local dashUntil, dashWay = 0, Vector3.zero
 local usedDouble, leftGround, lastRequest, padReady = false, 0, 0, 0
@@ -69,7 +70,7 @@ local function jumpRequested()
 		return
 	end
 	if humanoid.FloorMaterial == Enum.Material.Air and now - leftGround > 0.12 then
-		usedDouble = true
+		usedDouble, Movement.foundDouble = true, true
 		setUpward(root, Config.Move.doubleJump)
 		FX.ring(root.Position - Vector3.new(0, 3, 0), Color3.fromRGB(0, 229, 255), 6, 0.35)
 		Sounds.play("Jump")

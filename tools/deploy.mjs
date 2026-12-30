@@ -13,7 +13,11 @@ const walk = (d) => readdirSync(d).flatMap((n) => {
   const p = join(d, n);
   return statSync(p).isDirectory() ? walk(p) : [p];
 });
-const quote = (s) => `[====[\n${s}]====]`;
+const quote = (s) => { // a long string whose closing bracket the source does not contain
+  let level = "====";
+  while (s.includes(`]${level}]`)) level += "=";
+  return `[${level}[\n${s}]${level}]`;
+};
 
 const files = walk(srcDir).filter((f) => f.endsWith(".luau"))
   .map((f) => ({ f, parts: relative(srcDir, f).split(sep) }))

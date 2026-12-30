@@ -1,8 +1,10 @@
 --!strict
 -- One action per thing the player can do, bound to keyboard, gamepad and (through the HUD) touch buttons.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 local Key = Enum.KeyCode
 
+-- Keyboard first, gamepad second.
 local BINDINGS: { [string]: { Enum.KeyCode } } = {
 	Fire = { Key.MouseLeftButton, Key.ButtonR2 },
 	Reload = { Key.R, Key.ButtonX },
@@ -21,18 +23,35 @@ local BINDINGS: { [string]: { Enum.KeyCode } } = {
 	Music = { Key.M },
 }
 
+local JUMP = { Key.Space, Key.ButtonA } -- Roblox does the jumping; only the name is needed here
+
 local Input = {}
 local actions: { [string]: InputAction } = {}
 
-function Input.on(name: string, pressed: () -> (), released: (() -> ())?)
+function Input.on(name: string, pressed: () -> ())
 	actions[name].Pressed:Connect(pressed)
-	if released then
-		actions[name].Released:Connect(released)
-	end
 end
 
 function Input.held(name: string): boolean
 	return actions[name]:GetState() == true
+end
+
+-- An action that is not allowed is also let go of.
+function Input.allow(name: string, allowed: boolean)
+	if actions[name].Enabled ~= allowed then
+		actions[name].Enabled = allowed
+	end
+end
+
+-- What to call an action's key on the device in use. Nothing on a touch screen: the button itself says it.
+function Input.key(name: string): string?
+	local device = UserInputService.PreferredInput
+	local keys = if name == "Jump" then JUMP else BINDINGS[name]
+	local key = keys[if device == Enum.PreferredInput.Gamepad then 2 else 1]
+	if device == Enum.PreferredInput.Touch or not key then
+		return nil
+	end
+	return (string.gsub(string.gsub(key.Name, "^Button", ""), "^Left", ""))
 end
 
 function Input.addButton(name: string, button: GuiButton)

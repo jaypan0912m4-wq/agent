@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
+local State = require(ReplicatedStorage.Shared.State)
 local FX = require(script.Parent.FX)
 local Movement = require(script.Parent.Movement)
 local Sounds = require(script.Parent.Sounds)
@@ -145,6 +146,9 @@ function Combat.start()
 	end)
 	-- The server drops whatever is in the air when a round starts, without a landing for each.
 	ReplicatedStorage:GetAttributeChangedSignal("Phase"):Connect(function()
+		if State.phase() ~= "Playing" then -- after the whistle the last shots still land
+			return
+		end
 		for _, remove in flying do
 			remove()
 		end

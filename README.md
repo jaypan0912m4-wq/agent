@@ -30,6 +30,7 @@ Roblox 玩家對戰射擊遊戲：八把浮誇武器、狂暴模式、衝刺加�
 ## 檔案
 
 - `src/shared/Config.luau`：所有可調的數字（傷害、射速、彈匣、比賽時間、機器人強度）
+- `src/shared/State.luau`、`src/shared/Trigger.luau`：回合、狂暴、排名，以及一把槍能不能開火；伺服器和客戶端共用同一份規則
 - `src/server`：傷害、分數、重生、機器人，全部由伺服器決定
 - `src/client`：輸入、移動、槍的動作、特效、聲音、畫面
 - `studio/01-arena.luau`：在 Studio 裡執行一次就會蓋好 340×340 的場地和燈光。可以重複執行：只會換掉自己蓋的零件，手動新增或改過的都會保留（第一次執行會刪掉範本的 `Baseplate`、`SpawnLocation`）
@@ -41,6 +42,12 @@ node tools/deploy.mjs src steps.json
 
 ```bash
 node tools/studio.mjs steps.json
+```
+
+- `tests`：不開 Studio 就能跑真正的伺服器、客戶端和 HUD（需要 [Luau](https://github.com/luau-lang/luau/releases)）
+
+```bash
+node tests/run.mjs
 ```
 
 也可以用 [Rojo](https://rojo.space) 搭配 `default.project.json` 同步程式，場地仍要另外執行上面的場地檔。

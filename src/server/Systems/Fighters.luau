@@ -3,6 +3,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
+local State = require(ReplicatedStorage.Shared.State)
+local Trigger = require(ReplicatedStorage.Shared.Trigger)
 
 export type Fighter = {
 	id: string,
@@ -11,13 +13,12 @@ export type Fighter = {
 	character: Model?,
 	humanoid: Humanoid?,
 	root: BasePart?,
+	-- dead -> loading (a new body is on its way) -> alive -> dead
 	alive: boolean,
+	loading: boolean,
 	shieldUntil: number,
 	weapon: string,
-	ammo: { [string]: number },
-	nextFire: { [string]: number },
-	reloadDone: { [string]: number },
-	chargedAt: number,
+	trigger: Trigger.Trigger,
 	chill: number, -- ice shards taken in a row
 	chilledAt: number,
 	thawsAt: number,
@@ -46,13 +47,6 @@ function Fighters.of(player: Player): Fighter?
 	return byPlayer[player]
 end
 
-function Fighters.refill(f: Fighter)
-	for id, weapon in Config.Weapons do
-		f.ammo[id] = weapon.mag
-		f.reloadDone[id] = 0
-	end
-end
-
 function Fighters.resetScore(f: Fighter)
 	for _, stat in { "Kills", "Deaths", "Streak", "Energy", "RageUntil" } do
 		f.info:SetAttribute(stat, 0)
@@ -73,12 +67,10 @@ function Fighters.add(id: string, name: string, player: Player?): Fighter
 		humanoid = nil,
 		root = nil,
 		alive = false,
+		loading = false,
 		shieldUntil = 0,
 		weapon = "Thunder",
-		ammo = {},
-		nextFire = {},
-		reloadDone = {},
-		chargedAt = 0,
+		trigger = Trigger.new(),
 		chill = 0,
 		chilledAt = 0,
 		thawsAt = 0,
@@ -87,7 +79,6 @@ function Fighters.add(id: string, name: string, player: Player?): Fighter
 		info = info,
 	}
 	Fighters.resetScore(f)
-	Fighters.refill(f)
 	info.Parent = folder
 	all[id] = f
 	if player then
@@ -108,12 +99,11 @@ function Fighters.remove(f: Fighter)
 end
 
 function Fighters.raging(f: Fighter): boolean
-	return workspace:GetServerTimeNow() < (f.info:GetAttribute("RageUntil") :: number)
+	return State.rage(f.info) > 0
 end
 
 function Fighters.stat(f: Fighter, name: string, change: number, max: number?): number
-	local value = (f.info:GetAttribute(name) :: number) + change
-	value = math.min(value, max or math.huge)
+	local value = math.min(State.number(f.info, name) + change, max or math.huge)
 	f.info:SetAttribute(name, value)
 	return value
 end
@@ -123,6 +113,15 @@ end
 function Fighters.equip(f: Fighter, weapon: string)
 	f.weapon = weapon
 	f.info:SetAttribute("Weapon", weapon)
+end
+
+-- Shooting gives the spawn shield up, and the bubble goes with it so everyone can see that.
+function Fighters.dropShield(f: Fighter)
+	f.shieldUntil = 0
+	local bubble = f.character and f.character:FindFirstChildOfClass("ForceField")
+	if bubble then
+		bubble:Destroy()
+	end
 end
 
 -- Holds the fighter in place for a moment. They can still aim and shoot.
@@ -178,8 +177,8 @@ local function newBotCharacter(f: Fighter): Model
 	return character
 end
 
--- Gives the fighter a fresh body. Yields while the character loads.
-function Fighters.spawn(f: Fighter): boolean
+-- Gives the fighter a fresh body. Yields while the character loads. False when that did not work.
+local function spawn(f: Fighter): boolean
 	local spot = pickSpawn(f)
 	local character: Model
 	if f.player then
@@ -211,7 +210,8 @@ function Fighters.spawn(f: Fighter): boolean
 	f.character, f.humanoid, f.root = character, humanoid, root
 	f.shieldUntil = os.clock() + Config.Match.spawnShield
 	f.chill, f.thawsAt = 0, 0
-	Fighters.refill(f)
+	Trigger.refill(f.trigger)
+	f.trigger.chargedSince = 0
 	f.alive = true
 	if not f.player then
 		root:SetNetworkOwner(nil)
@@ -228,6 +228,22 @@ function Fighters.spawn(f: Fighter): boolean
 		end
 	end)
 	return true
+end
+
+-- Brings a dead fighter in. A body can fail to load, so this keeps trying; calls while one is loading do nothing.
+function Fighters.enter(f: Fighter)
+	if f.loading then
+		return
+	end
+	f.loading = true
+	while all[f.id] == f and not f.alive do
+		local ok, result = pcall(spawn, f)
+		if not ok or not result then
+			warn("Could not spawn", f.name, if ok then "" else result)
+			task.wait(1)
+		end
+	end
+	f.loading = false
 end
 
 -- Hides the body; clients draw the burst.

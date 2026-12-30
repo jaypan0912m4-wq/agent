@@ -3,7 +3,6 @@
 export type WeaponId = "Thunder" | "Dragon" | "BlackHole" | "Rainbow" | "Frost" | "Rocket" | "Saw" | "Orbital"
 export type Weapon = {
 	name: string,
-	slot: number,
 	color: Color3,
 	accent: Color3,
 	interval: number, -- seconds between shots
@@ -18,12 +17,12 @@ export type Weapon = {
 
 local Config = {}
 
+-- Also the order of the number keys.
 Config.Order = { "Thunder", "Dragon", "BlackHole", "Rainbow", "Frost", "Rocket", "Saw", "Orbital" } :: { WeaponId }
 
 Config.Weapons = {
 	Thunder = {
 		name = "雷神機槍",
-		slot = 1,
 		color = Color3.fromRGB(0, 229, 255),
 		accent = Color3.fromRGB(255, 240, 120),
 		interval = 0.075,
@@ -37,7 +36,6 @@ Config.Weapons = {
 	},
 	Dragon = {
 		name = "火龍霰彈槍",
-		slot = 2,
 		color = Color3.fromRGB(255, 96, 20),
 		accent = Color3.fromRGB(255, 210, 40),
 		interval = 0.7,
@@ -51,7 +49,6 @@ Config.Weapons = {
 	},
 	BlackHole = {
 		name = "黑洞砲",
-		slot = 3,
 		color = Color3.fromRGB(170, 60, 255),
 		accent = Color3.fromRGB(255, 90, 230),
 		interval = 1,
@@ -65,7 +62,6 @@ Config.Weapons = {
 	},
 	Rainbow = {
 		name = "彩虹毀滅雷射",
-		slot = 4,
 		color = Color3.fromRGB(255, 60, 160),
 		accent = Color3.fromRGB(255, 255, 255),
 		interval = 1.2,
@@ -79,7 +75,6 @@ Config.Weapons = {
 	},
 	Frost = {
 		name = "極凍霜槍",
-		slot = 5,
 		color = Color3.fromRGB(120, 225, 255),
 		accent = Color3.fromRGB(255, 255, 255),
 		interval = 0.11,
@@ -93,7 +88,6 @@ Config.Weapons = {
 	},
 	Rocket = {
 		name = "流星火箭筒",
-		slot = 6,
 		color = Color3.fromRGB(255, 80, 40),
 		accent = Color3.fromRGB(255, 200, 40),
 		interval = 0.85,
@@ -107,7 +101,6 @@ Config.Weapons = {
 	},
 	Saw = {
 		name = "彈跳電鋸",
-		slot = 7,
 		color = Color3.fromRGB(190, 255, 40),
 		accent = Color3.fromRGB(255, 235, 60),
 		interval = 0.5,
@@ -121,7 +114,6 @@ Config.Weapons = {
 	},
 	Orbital = {
 		name = "天罰衛星砲",
-		slot = 8,
 		color = Color3.fromRGB(90, 140, 255),
 		accent = Color3.fromRGB(255, 255, 255),
 		interval = 1.4,
@@ -135,6 +127,7 @@ Config.Weapons = {
 	},
 } :: { [string]: Weapon }
 
+Config.DrawTime = 0.18 -- before a gun just taken out can fire
 Config.Thunder = { chainTargets = 2, chainRange = 20, chainDamage = 5 }
 Config.Dragon = { halfAngle = 15, fullDamageRange = 14, farDamage = 24, push = 85, lift = 42 }
 Config.BlackHole = { speed = 130, life = 3, reach = 4.5, pullTime = 1.3, radius = 24, pullSpeed = 46, edgeDamage = 35 }

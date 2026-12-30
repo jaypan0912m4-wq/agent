@@ -5,6 +5,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
+local State = require(ReplicatedStorage.Shared.State)
+local Trigger = require(ReplicatedStorage.Shared.Trigger)
 local Fighters = require(script.Parent.Fighters)
 type Fighter = Fighters.Fighter
 
@@ -16,7 +18,7 @@ local arenaOnly = RaycastParams.new()
 arenaOnly.FilterType = Enum.RaycastFilterType.Include
 
 local function playing(): boolean
-	return ReplicatedStorage:GetAttribute("Phase") == "Playing"
+	return State.phase() == "Playing"
 end
 
 local function clear(from: Vector3, to: Vector3): boolean
@@ -374,6 +376,7 @@ local function stepHoles()
 end
 
 function Combat.fire(f: Fighter, weapon: string, origin: Vector3, direction: Vector3, target: Fighter?, head: boolean, scale: number)
+	Fighters.dropShield(f)
 	FIRE[weapon](f, origin, direction, target, head, scale)
 end
 
@@ -384,6 +387,9 @@ function Combat.clearProjectiles()
 end
 
 -- Remote handlers -----------------------------------------------------------
+
+-- Shots may bunch up on the way here, so a little early is fine; the long-run rate still holds.
+local SLACK: Trigger.Slack = { fire = 0.15, charge = 0.15, reload = 0.2 }
 
 local function finite(value: any): boolean
 	return typeof(value) == "Vector3" and value == value and value.Magnitude < 1e5
@@ -406,6 +412,10 @@ local function onShoot(player: Player, weaponId: any, origin: any, direction: an
 	if not f or not weapon or not f.root or f.weapon ~= weaponId then
 		return
 	end
+	local now = os.clock()
+	if Trigger.cooling(f.trigger, weaponId, now, SLACK) then -- before the ray below, so flooding costs little
+		return
+	end
 	if not finite(origin) or not finite(direction) or direction.Magnitude < 0.5 then
 		return
 	end
@@ -414,37 +424,13 @@ local function onShoot(player: Player, weaponId: any, origin: any, direction: an
 	end
 	direction = direction.Unit
 
-	local now = os.clock()
-	local rage = Fighters.raging(f)
-	-- Shots may bunch up on the way here, so a little early is fine; the long-run rate still holds.
-	local due = f.nextFire[weaponId] or 0
-	if due - now > 0.15 then
+	local refused = Trigger.shoot(f.trigger, weaponId, now, Fighters.raging(f), SLACK)
+	if refused then
+		if refused == "empty" then
+			Net.get("Ammo"):FireClient(player, weaponId, 0)
+		end
 		return
 	end
-	if weaponId == "Rainbow" then
-		local needed = Config.Rainbow.charge / (if rage then Config.Rage.fireRate else 1)
-		if f.chargedAt == 0 or now - f.chargedAt < needed - 0.15 then
-			return
-		end
-		f.chargedAt = 0
-	end
-	local reloading = f.reloadDone[weaponId]
-	if reloading > 0 then
-		if now < reloading - 0.2 then
-			return
-		end
-		f.ammo[weaponId] = weapon.mag
-		f.reloadDone[weaponId] = 0
-	end
-	if not rage then
-		if f.ammo[weaponId] <= 0 then
-			Net.get("Ammo"):FireClient(player, weaponId, 0)
-			return
-		end
-		f.ammo[weaponId] -= 1
-	end
-	f.nextFire[weaponId] = math.max(due, now) + weapon.interval / (if rage then Config.Rage.fireRate else 1)
-	f.shieldUntil = 0
 
 	-- Only the two rapid-fire guns trust a claimed target, and only one the shot could really have reached.
 	local target: Fighter? = nil
@@ -474,28 +460,28 @@ function Combat.start()
 	Net.get("Charge").OnServerEvent:Connect(function(player)
 		local f = ready(player, "Rainbow")
 		if f and f.weapon == "Rainbow" then
-			f.chargedAt = os.clock()
+			f.trigger.chargedSince = os.clock()
 		end
 	end)
 	Net.get("Reload").OnServerEvent:Connect(function(player, weaponId)
-		local f, weapon = ready(player, weaponId)
-		if f and weapon and f.reloadDone[weaponId] == 0 and f.ammo[weaponId] < weapon.mag then
-			f.reloadDone[weaponId] = os.clock() + weapon.reload
+		local f = ready(player, weaponId)
+		if f then
+			Trigger.reload(f.trigger, weaponId, os.clock())
 		end
 	end)
 	Net.get("Equip").OnServerEvent:Connect(function(player, weaponId)
 		local f = ready(player, weaponId)
 		if f and f.weapon ~= weaponId then
-			f.chargedAt = 0
+			f.trigger.chargedSince = 0
 			Fighters.equip(f, weaponId)
 		end
 	end)
 	Net.get("Rage").OnServerEvent:Connect(function(player)
 		local f = ready(player, "Thunder")
-		if f and (f.info:GetAttribute("Energy") :: number) >= Config.Rage.full then
+		if f and State.canRage(f.info) then
 			f.info:SetAttribute("Energy", 0)
 			f.info:SetAttribute("RageUntil", workspace:GetServerTimeNow() + Config.Rage.duration)
-			Fighters.refill(f)
+			Trigger.refill(f.trigger)
 		end
 	end)
 	RunService.Heartbeat:Connect(function(dt)

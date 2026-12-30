@@ -2,6 +2,7 @@
 -- Simple opponents that keep the arena busy when few people are online.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
+local State = require(ReplicatedStorage.Shared.State)
 local Fighters = require(script.Parent.Fighters)
 local Combat = require(script.Parent.Combat)
 type Fighter = Fighters.Fighter
@@ -105,7 +106,7 @@ local function live(f: Fighter)
 
 		local enemy: Fighter? = target
 		local enemyRoot = if enemy then enemy.root else nil
-		if ReplicatedStorage:GetAttribute("Phase") ~= "Playing" or not enemyRoot then
+		if State.phase() ~= "Playing" or not enemyRoot then
 			continue
 		end
 		local origin = root.Position + Vector3.new(0, 1.5, 0)
