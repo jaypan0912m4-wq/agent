@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
+local States = require(ReplicatedStorage.Shared.States)
 local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
 local FX = require(script.Parent.FX)
 local Input = require(script.Parent.Input)
@@ -14,34 +15,27 @@ local Sounds = require(script.Parent.Sounds)
 local player = Players.LocalPlayer
 local Weapon = {}
 Weapon.current = "Thunder"
-Weapon.ammo = {} :: { [string]: number }
-Weapon.reloadEnds = {} :: { [string]: number }
+Weapon.guns = {} :: { [string]: States.Gun }
 Weapon.charge = 0 -- 0 to 1, rainbow laser only
 Weapon.lastShot = 0
 
 local HOLD = CFrame.new(1.25, -1.2, -2.3)
-local guns: { [string]: WeaponModels.Gun } = {}
+local models: { [string]: WeaponModels.Gun } = {}
 local shown: WeaponModels.Gun? = nil
-local nextFire: { [string]: number } = {}
-local chargeStarted: number? = nil
+local chargingFrom: number? = nil
 local equippedAt = 0
 local back, tilt, spin, spinAngle = 0, 0, 0, 0
 local sway = CFrame.new()
 local lastLook = CFrame.new()
 
 function Weapon.raging(): boolean
-	local info = Weapon.info()
-	return info ~= nil and workspace:GetServerTimeNow() < ((info:GetAttribute("RageUntil") or 0) :: number)
+	return States.rage(Weapon.info(), workspace:GetServerTimeNow()) == "Raging"
 end
 
 function Weapon.info(): Instance?
 	local id = player:GetAttribute("FighterId")
 	local folder = ReplicatedStorage:FindFirstChild("Fighters")
 	return if id and folder then folder:FindFirstChild(id :: string) else nil
-end
-
-local function rate(): number
-	return if Weapon.raging() then Config.Rage.fireRate else 1
 end
 
 local function muzzle(): Vector3
@@ -52,14 +46,13 @@ local function muzzle(): Vector3
 end
 
 local function refill()
-	for id, weapon in Config.Weapons do
-		Weapon.ammo[id] = weapon.mag
-		Weapon.reloadEnds[id] = nil
+	for id, gun in Weapon.guns do
+		States.refill(gun, id)
 	end
 end
 
 local function cancelCharge()
-	chargeStarted = nil
+	chargingFrom = nil
 	Weapon.charge = 0
 end
 
@@ -70,19 +63,17 @@ function Weapon.equip(id: string)
 	Weapon.current = id
 	equippedAt = os.clock()
 	cancelCharge()
-	shown = guns[id]
-	guns[id].model.Parent = workspace.CurrentCamera
+	shown = models[id]
+	models[id].model.Parent = workspace.CurrentCamera
 	Net.get("Equip"):FireServer(id)
 	Sounds.play("Reload")
 end
 
 function Weapon.reload()
 	local id = Weapon.current
-	local weapon = Config.Weapons[id]
-	if Weapon.reloadEnds[id] or Weapon.ammo[id] >= weapon.mag or not Movement.body() then
+	if not Movement.body() or not States.startReload(Weapon.guns[id], id, os.clock()) then
 		return
 	end
-	Weapon.reloadEnds[id] = os.clock() + weapon.reload
 	cancelCharge()
 	Net.get("Reload"):FireServer(id)
 	Sounds.play("Reload")
@@ -117,12 +108,8 @@ end
 
 local function shoot(id: string)
 	local weapon = Config.Weapons[id]
-	local now = os.clock()
-	nextFire[id] = now + weapon.interval / rate()
-	Weapon.lastShot = now
-	if not Weapon.raging() then
-		Weapon.ammo[id] -= 1
-	end
+	Weapon.lastShot = os.clock()
+	States.fire(Weapon.guns[id], id, Weapon.lastShot, Weapon.raging())
 	local direction = FX.aim.LookVector
 	local from = muzzle()
 	if id == "Thunder" or id == "Frost" then
@@ -156,36 +143,33 @@ local function shoot(id: string)
 end
 
 local function tryFire()
-	local id = Weapon.current
-	local weapon = Config.Weapons[id]
-	local now = os.clock()
-	local reload = Weapon.reloadEnds[id]
-	if reload then
-		if now < reload then
-			return
-		end
-		Weapon.reloadEnds[id] = nil
-		Weapon.ammo[id] = weapon.mag
+	local id, now, raging = Weapon.current, os.clock(), Weapon.raging()
+	local gun = Weapon.guns[id]
+	if States.finishReload(gun, id, now) then
 		Sounds.play("Ready")
 	end
-	if not Input.held("Fire") or not Movement.body() or ReplicatedStorage:GetAttribute("Phase") ~= "Playing" then
+	local state = States.gun(gun, now, raging)
+	if state == "Reloading" then
+		return
+	end
+	if not Input.held("Fire") or not Movement.body() or States.phase() ~= "Playing" then
 		cancelCharge()
 		return
 	end
-	if now < (nextFire[id] or 0) or now - equippedAt < 0.18 then
+	if state == "Cooling" or now - equippedAt < 0.18 then
 		return
 	end
-	if Weapon.ammo[id] <= 0 and not Weapon.raging() then
+	if state == "Empty" then
 		Weapon.reload()
 		return
 	end
 	if id == "Rainbow" then
-		if not chargeStarted then
-			chargeStarted = now
+		if not chargingFrom then
+			chargingFrom = now
 			Net.get("Charge"):FireServer()
-			Sounds.play("Charge", nil, rate())
+			Sounds.play("Charge", nil, if raging then Config.Rage.fireRate else 1)
 		end
-		Weapon.charge = math.clamp((now - (chargeStarted :: number)) / (Config.Rainbow.charge / rate()), 0, 1)
+		Weapon.charge = States.charge(chargingFrom, now, raging)
 		FX.shake(Weapon.charge * 0.03)
 		if Weapon.charge < 1 then
 			return
@@ -224,7 +208,7 @@ local function draw(dt: number)
 	local bob = CFrame.new(math.sin(now * 9) * 0.06 * walking, math.abs(math.cos(now * 9)) * 0.07 * walking, 0)
 
 	local drop = 1 - math.clamp((now - equippedAt) / 0.18, 0, 1)
-	local reload = Weapon.reloadEnds[Weapon.current]
+	local reload = Weapon.guns[Weapon.current].reloadsAt
 	local roll = 0
 	if reload then
 		local left = math.clamp((reload - now) / Config.Weapons[Weapon.current].reload, 0, 1)
@@ -253,18 +237,18 @@ end
 
 function Weapon.start()
 	for _, id in Config.Order do
-		local gun = WeaponModels.build(id)
-		for _, piece in gun.pieces do
+		local model = WeaponModels.build(id)
+		for _, piece in model.pieces do
 			piece.part.Anchored = true
 		end
-		guns[id] = gun
+		models[id] = model
+		Weapon.guns[id] = States.newGun(id)
 		Input.on("Slot" .. Config.Weapons[id].slot, function()
 			if Weapon.current ~= id then
 				Weapon.equip(id)
 			end
 		end)
 	end
-	refill()
 	Weapon.equip(Weapon.current)
 	Input.on("Reload", Weapon.reload)
 	Input.on("Next", function()
@@ -272,14 +256,13 @@ function Weapon.start()
 		Weapon.equip(Config.Order[slot % #Config.Order + 1])
 	end)
 	Input.on("Rage", function()
-		local info = Weapon.info()
-		if info and ((info:GetAttribute("Energy") or 0) :: number) >= Config.Rage.full then
+		if States.rage(Weapon.info(), workspace:GetServerTimeNow()) == "Full" then
 			Net.get("Rage"):FireServer()
 			refill()
 		end
 	end)
 	Net.get("Ammo").OnClientEvent:Connect(function(id: string, count: number)
-		Weapon.ammo[id] = count
+		Weapon.guns[id].ammo = count
 	end)
 	-- The server marks the new body once it is ready to fight.
 	local function onCharacter(character: Model)

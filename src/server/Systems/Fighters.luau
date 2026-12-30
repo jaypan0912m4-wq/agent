@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
+local States = require(ReplicatedStorage.Shared.States)
 
 export type Fighter = {
 	id: string,
@@ -11,16 +12,13 @@ export type Fighter = {
 	character: Model?,
 	humanoid: Humanoid?,
 	root: BasePart?,
-	alive: boolean,
+	life: States.Life, -- change it with Fighters.enter
 	shieldUntil: number,
+	bubble: ForceField?, -- shows the shield
 	weapon: string,
-	ammo: { [string]: number },
-	nextFire: { [string]: number },
-	reloadDone: { [string]: number },
-	chargedAt: number,
-	chill: number, -- ice shards taken in a row
-	chilledAt: number,
-	thawsAt: number,
+	guns: { [string]: States.Gun },
+	chargingFrom: number?, -- rainbow laser only
+	chill: States.Chill,
 	lastKill: number,
 	multi: number,
 	info: Configuration,
@@ -46,10 +44,19 @@ function Fighters.of(player: Player): Fighter?
 	return byPlayer[player]
 end
 
+-- The one way to change a fighter's life. False, and nothing happens, if they cannot go there from here.
+function Fighters.enter(f: Fighter, life: States.Life): boolean
+	if not States.allow(f.id, States.Life, f.life, life) then
+		return false
+	end
+	f.life = life
+	f.info:SetAttribute("Life", life)
+	return true
+end
+
 function Fighters.refill(f: Fighter)
-	for id, weapon in Config.Weapons do
-		f.ammo[id] = weapon.mag
-		f.reloadDone[id] = 0
+	for id, gun in f.guns do
+		States.refill(gun, id)
 	end
 end
 
@@ -65,6 +72,7 @@ function Fighters.add(id: string, name: string, player: Player?): Fighter
 	info:SetAttribute("DisplayName", name)
 	info:SetAttribute("Bot", player == nil)
 	info:SetAttribute("Weapon", "Thunder")
+	info:SetAttribute("Life", "Out")
 	local f: Fighter = {
 		id = id,
 		name = name,
@@ -72,22 +80,21 @@ function Fighters.add(id: string, name: string, player: Player?): Fighter
 		character = nil,
 		humanoid = nil,
 		root = nil,
-		alive = false,
+		life = "Out",
 		shieldUntil = 0,
+		bubble = nil,
 		weapon = "Thunder",
-		ammo = {},
-		nextFire = {},
-		reloadDone = {},
-		chargedAt = 0,
-		chill = 0,
-		chilledAt = 0,
-		thawsAt = 0,
+		guns = {},
+		chargingFrom = nil,
+		chill = States.newChill(),
 		lastKill = 0,
 		multi = 0,
 		info = info,
 	}
+	for id in Config.Weapons do
+		f.guns[id] = States.newGun(id)
+	end
 	Fighters.resetScore(f)
-	Fighters.refill(f)
 	info.Parent = folder
 	all[id] = f
 	if player then
@@ -98,7 +105,7 @@ end
 
 function Fighters.remove(f: Fighter)
 	all[f.id] = nil
-	f.alive = false
+	Fighters.enter(f, "Gone")
 	if f.player then
 		byPlayer[f.player] = nil
 	elseif f.character then
@@ -108,7 +115,7 @@ function Fighters.remove(f: Fighter)
 end
 
 function Fighters.raging(f: Fighter): boolean
-	return workspace:GetServerTimeNow() < (f.info:GetAttribute("RageUntil") :: number)
+	return States.rage(f.info, workspace:GetServerTimeNow()) == "Raging"
 end
 
 function Fighters.stat(f: Fighter, name: string, change: number, max: number?): number
@@ -123,6 +130,15 @@ end
 function Fighters.equip(f: Fighter, weapon: string)
 	f.weapon = weapon
 	f.info:SetAttribute("Weapon", weapon)
+end
+
+-- Ends the spawn shield, and the bubble with it, so nobody holds fire at someone who can be hurt.
+function Fighters.dropShield(f: Fighter)
+	f.shieldUntil = 0
+	if f.bubble then
+		f.bubble:Destroy()
+		f.bubble = nil
+	end
 end
 
 -- Holds the fighter in place for a moment. They can still aim and shoot.
@@ -145,7 +161,7 @@ local function pickSpawn(f: Fighter): CFrame
 		local spot = (point :: BasePart).CFrame
 		local nearest = 100
 		for _, other in all do
-			if other ~= f and other.alive and other.root then
+			if other ~= f and other.life == "Alive" and other.root then
 				nearest = math.min(nearest, (other.root.Position - spot.Position).Magnitude)
 			end
 		end
@@ -178,8 +194,12 @@ local function newBotCharacter(f: Fighter): Model
 	return character
 end
 
--- Gives the fighter a fresh body. Yields while the character loads.
+-- Gives a fighter who is Out a fresh body. Yields while the character loads. If that fails, by returning false or by
+-- an error, they are left in Spawning for the caller to put right.
 function Fighters.spawn(f: Fighter): boolean
+	if not Fighters.enter(f, "Spawning") then
+		return false
+	end
 	local spot = pickSpawn(f)
 	local character: Model
 	if f.player then
@@ -198,7 +218,7 @@ function Fighters.spawn(f: Fighter): boolean
 	end
 	local humanoid = character:WaitForChild("Humanoid", 5) :: Humanoid?
 	local root = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
-	if not humanoid or not root or all[f.id] ~= f then
+	if not humanoid or not root or f.life ~= "Spawning" then
 		if not f.player then
 			character:Destroy()
 		end
@@ -210,20 +230,21 @@ function Fighters.spawn(f: Fighter): boolean
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	f.character, f.humanoid, f.root = character, humanoid, root
 	f.shieldUntil = os.clock() + Config.Match.spawnShield
-	f.chill, f.thawsAt = 0, 0
+	f.chill, f.chargingFrom = States.newChill(), nil
 	Fighters.refill(f)
-	f.alive = true
+	Fighters.enter(f, "Alive")
 	if not f.player then
 		root:SetNetworkOwner(nil)
 	end
 
 	local bubble = Instance.new("ForceField")
 	bubble.Parent = character
+	f.bubble = bubble
 	task.delay(Config.Match.spawnShield, function()
 		bubble:Destroy()
 	end)
 	humanoid.Died:Once(function()
-		if f.alive and f.humanoid == humanoid and Fighters.onDied then
+		if f.life == "Alive" and f.humanoid == humanoid and Fighters.onDied then
 			Fighters.onDied(f)
 		end
 	end)

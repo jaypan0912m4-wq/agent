@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
+local States = require(ReplicatedStorage.Shared.States)
 local Fighters = require(script.Parent.Fighters)
 local Combat = require(script.Parent.Combat)
 local Bots = require(script.Parent.Bots)
@@ -11,15 +12,37 @@ type Fighter = Fighters.Fighter
 local Match = {}
 local round = 0
 
-local function setPhase(phase: string, seconds: number)
+local function setPhase(phase: States.Phase, seconds: number)
+	if not States.allow("Match", States.Phase, States.phase(), phase) then
+		return
+	end
 	ReplicatedStorage:SetAttribute("EndsAt", workspace:GetServerTimeNow() + seconds)
 	ReplicatedStorage:SetAttribute("Phase", phase)
 end
 
-local function spawnFighter(f: Fighter)
+local spawnFighter: (f: Fighter) -> ()
+
+-- After the respawn time, unless a new round has started and seen to it already.
+local function spawnLater(f: Fighter)
+	local thisRound = round
+	task.delay(Config.Match.respawn, function()
+		if round == thisRound then
+			spawnFighter(f)
+		end
+	end)
+end
+
+function spawnFighter(f: Fighter)
+	if f.life ~= "Out" then -- already on the way in, or gone
+		return
+	end
 	local ok, problem = pcall(Fighters.spawn, f)
 	if not ok then
 		warn("Could not spawn", f.name, problem)
+	end
+	if f.life == "Spawning" then -- no body came, so try again instead of leaving them out for the whole round
+		Fighters.enter(f, "Out")
+		spawnLater(f)
 	end
 end
 
@@ -35,7 +58,7 @@ local function balanceBots()
 	local wanted = if people == 0 then 0 else math.max(0, Config.Match.fighters - people)
 	for _ = #bots + 1, wanted do
 		local bot = Bots.add()
-		if ReplicatedStorage:GetAttribute("Phase") ~= "Waiting" then -- otherwise the round start spawns it
+		if States.phase() ~= "Waiting" then -- otherwise the round start spawns it
 			task.spawn(spawnFighter, bot)
 		end
 	end
@@ -67,7 +90,7 @@ local function onPlayer(player: Player)
 	local f = Fighters.add("p" .. player.UserId, player.DisplayName, player)
 	player:SetAttribute("FighterId", f.id)
 	balanceBots()
-	if ReplicatedStorage:GetAttribute("Phase") ~= "Waiting" then -- otherwise the round start spawns them
+	if States.phase() ~= "Waiting" then -- otherwise the round start spawns them
 		spawnFighter(f)
 	end
 end
@@ -77,7 +100,9 @@ local function playRound()
 	Combat.clearProjectiles()
 	for _, f in Fighters.all() do
 		Fighters.resetScore(f)
-		f.alive = false
+		if f.life == "Alive" then
+			Fighters.enter(f, "Out")
+		end
 	end
 	setPhase("Playing", Config.Match.length)
 	for _, f in Fighters.all() do
@@ -91,23 +116,22 @@ local function playRound()
 			break
 		end
 	end
+	if not next(Fighters.all()) then -- everybody left, so there is nobody to show a result to
+		return
+	end
 	local winner = leader()
 	ReplicatedStorage:SetAttribute("Winner", if winner then winner.name else "")
 	ReplicatedStorage:SetAttribute("WinnerId", if winner then winner.id else "")
 	setPhase("Ended", Config.Match.endScreen)
-	task.wait(Config.Match.endScreen)
+	endsAt = os.clock() + Config.Match.endScreen
+	while os.clock() < endsAt and next(Fighters.all()) do
+		task.wait(math.min(0.1, endsAt - os.clock()))
+	end
 end
 
 function Match.start()
-	setPhase("Waiting", 0)
-	Combat.onKill = function(victim)
-		local thisRound = round
-		task.delay(Config.Match.respawn, function()
-			if round == thisRound and Fighters.get(victim.id) == victim and not victim.alive then
-				spawnFighter(victim)
-			end
-		end)
-	end
+	ReplicatedStorage:SetAttribute("Phase", "Waiting")
+	Combat.onKill = spawnLater
 	Players.PlayerAdded:Connect(onPlayer)
 	for _, player in Players:GetPlayers() do
 		task.spawn(onPlayer, player)
@@ -124,6 +148,9 @@ function Match.start()
 			if next(Fighters.all()) then
 				playRound()
 			else
+				if States.phase() ~= "Waiting" then
+					setPhase("Waiting", 0)
+				end
 				task.wait(0.5)
 			end
 		end
