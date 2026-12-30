@@ -1,6 +1,7 @@
 --!strict
 -- One action per thing the player can do, bound to keyboard, gamepad and (through the HUD) touch buttons.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 local Key = Enum.KeyCode
 
 local BINDINGS: { [string]: { Enum.KeyCode } } = {
@@ -39,6 +40,11 @@ function Input.addButton(name: string, button: GuiButton)
 	local binding = Instance.new("InputBinding")
 	binding.UIButton = button
 	binding.Parent = actions[name]
+end
+
+-- The gamepad button for an action, by the name printed on it: Y on an Xbox pad, Triangle on a PlayStation one.
+function Input.gamepadButton(name: string): string
+	return (string.gsub(UserInputService:GetStringForKeyCode(BINDINGS[name][2]), "^Button", ""))
 end
 
 function Input.start()
